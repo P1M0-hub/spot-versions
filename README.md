@@ -4,10 +4,17 @@ Spot est une appli Android de cartes et de météo pour la montagne (neige, vent
 
 ## Installer Spot
 
-1. Sur votre téléphone Android, ouvrez ce lien : **[Télécharger Spot](https://github.com/P1M0-hub/spot-versions/releases/latest/download/spot.apk)**.
-2. Une fois le téléchargement terminé, ouvrez le fichier `spot.apk`.
-3. Android vous demande d'autoriser l'installation depuis votre navigateur : acceptez (« Autoriser depuis cette source »), puis revenez en arrière.
-4. Touchez **Installer**. Si Google Play Protect affiche un avertissement, choisissez « Installer quand même » : l'appli n'est pas sur le Play Store, c'est normal.
+**Le plus simple : scannez ce code avec l'appareil photo de votre téléphone Android.** Le téléchargement démarre tout seul.
+
+<img src="images/qr-spot.png" alt="QR code pour télécharger Spot" width="220">
+
+Sur le téléphone, vous pouvez aussi toucher ce lien : **[Télécharger Spot](https://github.com/P1M0-hub/spot-versions/releases/latest/download/spot.apk)**. Il mène toujours à la dernière version.
+
+Android affiche ensuite trois écrans, une seule fois :
+
+1. **« Pour votre sécurité, votre téléphone n'est pas autorisé à installer des applis inconnues »** : touchez **Paramètres**, activez **Autoriser depuis cette source**, puis revenez avec la flèche retour.
+2. **L'écran d'installation de Spot** : touchez **Installer**.
+3. **L'avertissement Google Play Protect** (« Appli inconnue » ou « Appli non sécurisée bloquée ») : touchez **Plus de détails**, puis **Installer quand même**. C'est normal : Spot n'est pas sur le Play Store.
 
 ### Vous aviez déjà une version de test (2.11 ou plus ancienne) ?
 
@@ -20,7 +27,9 @@ Vous n'avez rien à surveiller. Au démarrage, Spot vérifie s'il existe une nou
 - **Mettre à jour** télécharge la version et ouvre l'écran d'installation d'Android. Il suffit ensuite de toucher « Mettre à jour ».
 - **Plus tard** ferme la fenêtre, qui reviendra au prochain démarrage.
 
-La première fois, Android peut demander d'autoriser Spot à installer des applis : acceptez, puis revenez en arrière.
+La première fois, Spot explique qu'Android doit l'autoriser à installer ses mises à jour et ouvre directement le bon réglage : activez **Autoriser depuis cette source**, puis revenez avec la flèche retour. La mise à jour continue toute seule.
+
+De la même façon, Spot explique pourquoi il demande votre position avant que la fenêtre d'Android s'affiche. Il ne la demande que lorsque vous touchez **Position** ou **Lancer la trace**.
 
 Vous pouvez aussi lancer la vérification vous-même : point jaune (appui long) > Paramètres > **Rechercher une mise à jour**.
 
