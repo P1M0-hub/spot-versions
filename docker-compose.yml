@@ -1,0 +1,36 @@
+# Spot complet : le même fichier sert sur ton PC et sur le serveur (les différences sont dans .env).
+# Sur ton PC : docker compose up --build, puis http://localhost:8080/ et /api/
+services:
+  web:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    # sur le serveur, spot.maxofficine.fr arrive sur le port 8090 (réglé par .env) : garder cette ligne
+    ports: ["${PORT:-127.0.0.1:8080}:8080"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./api:/api:ro
+      - ${WEB_DIR:-./app/build/web}:/srv:ro
+  spot-php:
+    build: ./php
+    restart: unless-stopped
+    environment:
+      DB_HOTE: spot-db
+      DB_NOM: spot
+      DB_UTILISATEUR: spot
+      DB_MOT_DE_PASSE: ${DB_MOT_DE_PASSE:-local}
+    volumes:
+      - ./api:/api:ro
+    depends_on: [spot-db]
+  spot-db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    command: ["--innodb-buffer-pool-size=32M", "--performance-schema=OFF"]
+    environment:
+      MARIADB_DATABASE: spot
+      MARIADB_USER: spot
+      MARIADB_PASSWORD: ${DB_MOT_DE_PASSE:-local}
+      MARIADB_ROOT_PASSWORD: ${DB_MOT_DE_PASSE_ROOT:-local}
+    volumes:
+      - donnees:/var/lib/mysql
+volumes:
+  donnees:

@@ -1,0 +1,15 @@
+{
+	auto_https off
+}
+
+:8080 {
+	redir /api /api/
+	handle_path /api/* {
+		root * /api
+		php_fastcgi spot-php:9000
+	}
+	handle {
+		root * /srv
+		file_server
+	}
+}

@@ -1,0 +1,4 @@
+.env
+app/*
+!app/A-LIRE.txt
+journaux/

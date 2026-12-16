@@ -1,0 +1,1 @@
+Copie ici ton projet Flutter (pubspec.yaml doit se trouver dans ce dossier app/).
