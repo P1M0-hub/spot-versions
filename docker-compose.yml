@@ -18,6 +18,8 @@ services:
       DB_NOM: spot
       DB_UTILISATEUR: spot
       DB_MOT_DE_PASSE: ${DB_MOT_DE_PASSE:-local}
+      SKITOUR_CLE: ${SKITOUR_CLE:-}
+      WINDY_CLE: ${WINDY_CLE:-}
     volumes:
       - ./api:/api:ro
     depends_on: [spot-db]

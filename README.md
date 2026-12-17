@@ -50,3 +50,9 @@ se rejouer sans rien perdre (`CREATE TABLE IF NOT EXISTS`, ajouts de colonnes se
 
 **Rien de secret dans ce dépôt, il est public** : ni mot de passe, ni clé d'API, ni jeton, ni `.env`. Les mots de passe du serveur sont
 dans un `.env` qui n'existe que sur le serveur, et le code les lit par `getenv(...)` (voir `api/index.php`).
+
+## Le relais Skitour et Windy
+
+`api/index.php` annonce à l'appli (`?r=status`) les services qu'il relaie : `skitour` et `webcams`. Les clés sont lues par
+`api/config.php` depuis `SKITOUR_CLE` et `WINDY_CLE`, présentes dans le `.env` du serveur. Sur ton PC, mets les tiennes dans
+ton `.env` ; sans clé, le service n'est pas annoncé et l'appli s'en passe comme avant.
