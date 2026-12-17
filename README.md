@@ -51,9 +51,9 @@ se rejouer sans rien perdre (`CREATE TABLE IF NOT EXISTS`, ajouts de colonnes se
 **Rien de secret dans ce dépôt, il est public** : ni mot de passe, ni clé d'API, ni jeton, ni `.env`. Les mots de passe du serveur sont
 dans un `.env` qui n'existe que sur le serveur, et le code les lit par `getenv(...)` (voir `api/index.php`).
 
-## Le relais Skitour et Windy
+## Le relais (celui de Jérôme)
 
-`api/index.php` annonce à l'appli (`?r=status`) les services qu'il relaie : `skitour`, `webcams` et `outings` (camptocamp, sans clé ;
-l'appli web n'affiche le bouton des sorties que si `outings` est annoncé). Les clés sont lues par
-`api/config.php` depuis `SKITOUR_CLE` et `WINDY_CLE`, présentes dans le `.env` du serveur. Sur ton PC, mets les tiennes dans
-ton `.env` ; sans clé, Skitour et les webcams ne sont pas annoncés et l'appli s'en passe comme avant.
+`api/index.php` vient de `spot-web-serveur.zip` (publication v2.15.0). Seule différence : `/api/` répond `{"ok":true,…}`
+au lieu de la page de vérification, car le serveur s'en sert pour valider une mise à jour. Les réglages sont dans
+`api/config.php`, qui lit le `.env` du serveur (`SKITOUR_CLE`, `WINDY_CLE`, base). Le cache est dans MariaDB.
+Pour mettre à jour : remplacer `index.php` par le nouveau et reporter ce bloc « Notre serveur ».
