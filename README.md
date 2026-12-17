@@ -53,6 +53,7 @@ dans un `.env` qui n'existe que sur le serveur, et le code les lit par `getenv(.
 
 ## Le relais Skitour et Windy
 
-`api/index.php` annonce à l'appli (`?r=status`) les services qu'il relaie : `skitour` et `webcams`. Les clés sont lues par
+`api/index.php` annonce à l'appli (`?r=status`) les services qu'il relaie : `skitour`, `webcams` et `outings` (camptocamp, sans clé ;
+l'appli web n'affiche le bouton des sorties que si `outings` est annoncé). Les clés sont lues par
 `api/config.php` depuis `SKITOUR_CLE` et `WINDY_CLE`, présentes dans le `.env` du serveur. Sur ton PC, mets les tiennes dans
-ton `.env` ; sans clé, le service n'est pas annoncé et l'appli s'en passe comme avant.
+ton `.env` ; sans clé, Skitour et les webcams ne sont pas annoncés et l'appli s'en passe comme avant.

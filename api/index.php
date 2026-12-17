@@ -47,7 +47,7 @@ $r = $_GET['r'] ?? '';
 
 if ($r === 'status') {
     repondre(200, ['ok' => true, 'features' => array_keys(array_filter(
-        ['skitour' => $cles['skitour'], 'webcams' => $cles['windy']]
+        ['skitour' => $cles['skitour'], 'webcams' => $cles['windy'], 'outings' => true]
     ))]);
 }
 
@@ -67,6 +67,16 @@ if ($r === 'windy' && $cles['windy'] !== '') {
     }
     $requete = http_build_query(['bbox' => $zone, 'limit' => 50, 'include' => 'images,location', 'lang' => 'fr']);
     relayer('https://api.windy.com/webcams/api/v3/webcams?' . $requete, 'x-windy-api-key: ' . $cles['windy']);
+}
+
+// Sorties camptocamp : sans clé, mais le navigateur a besoin de passer par nous.
+if ($r === 'c2c') {
+    $chemin = $_GET['path'] ?? '';
+    if (!is_string($chemin) || !preg_match('#^/(outings|partner-outings)$#D', $chemin)) {
+        repondre(400, ['ok' => false, 'erreur' => 'chemin refusé']);
+    }
+    relayer('https://api.camptocamp.org' . $chemin . '?' . parametres(['act', 'bbox', 'date', 'limit', 'offset']),
+        'User-Agent: Spot (spot.maxofficine.fr)');
 }
 
 if ($r !== '') {
