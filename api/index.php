@@ -9,6 +9,7 @@
  *   index.php?r=skitour&path=/sortie/12345
  *   index.php?r=windy&bbox=N,E,S,O
  *   index.php?r=slf&path=stations   |  index.php?r=slf&path=daily-snow&period_in_days=7
+ *   index.php?r=ping&id=…&p=android&v=2.19.0   signal anonyme quotidien (comptage)
  *   index.php                           page de vérification de l'installation
  *
  * Ce n'est pas un relais ouvert : seuls ces points d'accès, avec ces
@@ -317,6 +318,24 @@ $route = (string) ($_GET['r'] ?? '');
 if ($route === '') {
     $base = new PDO($config['db_dsn'], $config['db_user'], $config['db_password'], [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
     send_json(200, json_encode(['ok' => true, 'base' => $base->query('SELECT VERSION()')->fetchColumn()]));
+}
+
+// Notre serveur : comptage anonyme des utilisateurs (voir utilisation.php).
+// Ouvert à tous les sites (l'appli web peut être hébergée ailleurs) : rien n'est renvoyé d'utile.
+if ($route === 'ping') {
+    require_once __DIR__ . '/utilisation.php';
+    header('Access-Control-Allow-Origin: *');
+    try {
+        $ok = utilisation_signal(
+            utilisation_base($config),
+            (string) ($_GET['id'] ?? ''),
+            (string) ($_GET['p'] ?? ''),
+            (string) ($_GET['v'] ?? '')
+        );
+    } catch (Throwable $e) {
+        fail(503, 'Base indisponible');
+    }
+    $ok ? send_json(200, '{"ok":true}') : fail(400, 'Paramètres invalides');
 }
 
 $cache = new Cache($config);

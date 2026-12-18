@@ -20,6 +20,8 @@ services:
       DB_MOT_DE_PASSE: ${DB_MOT_DE_PASSE:-local}
       SKITOUR_CLE: ${SKITOUR_CLE:-}
       WINDY_CLE: ${WINDY_CLE:-}
+      # facultatif : si rempli dans .env, la page /stats demande ce mot (…/stats?cle=…)
+      STATS_CLE: ${STATS_CLE:-}
     volumes:
       - ./api:/api:ro
     depends_on: [spot-db]
