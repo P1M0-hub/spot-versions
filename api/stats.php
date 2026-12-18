@@ -1,0 +1,171 @@
+<?php
+/**
+ * Page des statistiques d'utilisation de Spot : https://spot.maxofficine.fr/stats
+ * Seulement des totaux anonymes (voir utilisation.php).
+ * Si STATS_CLE est rempli dans le .env du serveur, la page demande ?cle=…
+ * Ajouter &format=json pour obtenir les chiffres bruts.
+ */
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/utilisation.php';
+$config = (array) require __DIR__ . '/config.php';
+
+header('Cache-Control: no-store');
+header('X-Robots-Tag: noindex');
+
+$cle = getenv('STATS_CLE') ?: '';
+if ($cle !== '' && !hash_equals($cle, (string) ($_GET['cle'] ?? ''))) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "Page réservée : ajoutez ?cle=… à l'adresse.\n";
+    exit;
+}
+
+try {
+    $st = utilisation_stats(utilisation_base($config));
+} catch (Throwable $e) {
+    http_response_code(503);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo "Base indisponible, réessayez dans un instant.\n";
+    exit;
+}
+
+if (($_GET['format'] ?? '') === 'json') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($st, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+header('Content-Type: text/html; charset=utf-8');
+$h = fn($s) => htmlspecialchars((string) $s, ENT_QUOTES);
+$mois = ['', 'janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+$date = function (string $iso) use ($mois) {
+    [$a, $m, $j] = array_map('intval', explode('-', $iso));
+    return $j . ' ' . $mois[$m];
+};
+
+/** Histogramme SVG : $series = [[nom, couleur, valeurs[]], …] empilées, $labels sous l'axe. */
+function barres(array $labels, array $series, int $hauteur = 180, int $tousLes = 1): string
+{
+    $n = count($labels);
+    $totaux = array_fill(0, $n, 0);
+    foreach ($series as [, , $v]) foreach (array_values($v) as $i => $x) $totaux[$i] += $x;
+    $max = max(1, ...$totaux);
+    // graduation ronde
+    $pas = 1;
+    foreach ([1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as $p) { $pas = $p; if ($max / $p <= 5) break; }
+    $haut = (int) (ceil($max / $pas) * $pas);
+    $L = 720; $g = 34; $bas = 22; $w = ($L - $g) / $n;
+    $y = fn($v) => 6 + ($hauteur - 6) * (1 - $v / $haut);
+    $svg = "<svg viewBox='0 0 $L " . ($hauteur + $bas) . "' role='img'>";
+    for ($t = 0; $t <= $haut; $t += $pas) {
+        $yy = round($y($t), 1);
+        $svg .= "<line x1='$g' x2='$L' y1='$yy' y2='$yy' class='grille'/><text x='" . ($g - 6) . "' y='" . ($yy + 4) . "' class='axe' text-anchor='end'>$t</text>";
+    }
+    for ($i = 0; $i < $n; $i++) {
+        $x = round($g + $i * $w + $w * 0.15, 1);
+        $bw = round(max(1, $w * 0.7), 1);
+        $base = 0;
+        $info = [];
+        foreach ($series as [$nom, $coul, $v]) {
+            $val = array_values($v)[$i];
+            $info[] = "$nom : $val";
+            if ($val <= 0) continue;
+            $y1 = round($y($base + $val), 1);
+            $hh = round($y($base) - $y($base + $val), 1);
+            $svg .= "<rect x='$x' y='$y1' width='$bw' height='$hh' fill='$coul'><title>" . htmlspecialchars($labels[$i] . ' : ' . implode(', ', $info)) . "</title></rect>";
+            $base += $val;
+        }
+        if (($n - 1 - $i) % $tousLes === 0) {
+            $fin = $i === $n - 1;
+            $svg .= "<text x='" . round($fin ? $x + $bw : $x + $bw / 2, 1) . "' y='" . ($hauteur + 16) . "' class='axe' text-anchor='" . ($fin ? 'end' : 'middle') . "'>" . htmlspecialchars($labels[$i]) . "</text>";
+        }
+    }
+    return $svg . '</svg>';
+}
+
+$jours = $st['jours'];
+$lj = array_map($date, array_keys($jours));
+$graphJours = barres($lj, [
+    ['Android', '#FFD400', array_column($jours, 'android')],
+    ['Web', '#FF8A00', array_column($jours, 'web')],
+    ['Autre', '#9E9E9E', array_column($jours, 'autre')],
+], 180, 7);
+$graphNouveaux = barres($lj, [['Nouveaux', '#7FD18B', array_column($jours, 'nouveaux')]], 110, 7);
+$graphSemaines = barres(
+    array_map(fn($d) => 'sem. ' . $date($d), array_keys($st['semaines'])),
+    [['Utilisateurs', '#FFD400', array_values($st['semaines'])]],
+    160,
+    2
+);
+?><!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spot · utilisation</title>
+<style>
+  body { margin: 0; background: #000; color: #eee; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 30px; font-weight: 900; margin: 0 0 4px; }
+  h1 span { color: #FFD400; }
+  h2 { font-size: 17px; margin: 32px 0 8px; }
+  .sous { color: #9e9e9e; margin: 0 0 20px; }
+  .tuiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .tuile { background: #151515; border-radius: 12px; padding: 12px 14px; }
+  .tuile b { display: block; font-size: 30px; font-weight: 800; color: #FFD400; font-variant-numeric: tabular-nums; }
+  .tuile small { color: #aaa; }
+  svg { width: 100%; height: auto; display: block; }
+  .grille { stroke: #2a2a2a; stroke-width: 1; }
+  .axe { fill: #888; font-size: 11px; }
+  .legende { display: flex; gap: 16px; color: #bbb; font-size: 13px; margin: 4px 0 6px; }
+  .legende i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #222; }
+  td:last-child, th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  th { color: #999; font-weight: 600; }
+  .note { color: #888; font-size: 13px; margin-top: 32px; }
+  @media (max-width: 560px) { .tuiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Spot<span>.</span> utilisation</h1>
+  <p class="sous">Utilisateurs distincts (un téléphone ou un navigateur = un utilisateur)<?= $st['premier_jour'] ? ', comptés depuis le ' . $h($date($st['premier_jour'])) . ' ' . substr($st['premier_jour'], 0, 4) : '' ?>.</p>
+
+  <div class="tuiles">
+    <div class="tuile"><b><?= $st['aujourdhui'] ?></b><small>aujourd'hui</small></div>
+    <div class="tuile"><b><?= $st['sept_jours'] ?></b><small>7 derniers jours</small></div>
+    <div class="tuile"><b><?= $st['trente_jours'] ?></b><small>30 derniers jours</small></div>
+    <div class="tuile"><b><?= $st['total'] ?></b><small>depuis le début</small></div>
+  </div>
+
+  <h2>Par jour, 60 derniers jours</h2>
+  <div class="legende"><span><i style="background:#FFD400"></i>Android</span><span><i style="background:#FF8A00"></i>Web</span><span><i style="background:#9E9E9E"></i>Autre</span></div>
+  <?= $graphJours ?>
+
+  <h2>Nouveaux utilisateurs par jour</h2>
+  <?= $graphNouveaux ?>
+
+  <h2>Par semaine, 12 dernières semaines</h2>
+  <?= $graphSemaines ?>
+
+  <h2>Versions utilisées (7 derniers jours)</h2>
+  <?php if (!$st['versions_7_jours']): ?>
+    <p class="sous">Aucun signal reçu ces 7 derniers jours.</p>
+  <?php else: ?>
+  <table>
+    <tr><th>Plateforme</th><th>Version</th><th>Utilisateurs</th></tr>
+    <?php foreach ($st['versions_7_jours'] as $v): ?>
+    <tr><td><?= $h(ucfirst($v['plateforme'])) ?></td><td><?= $h($v['version']) ?></td><td><?= $v['utilisateurs'] ?></td></tr>
+    <?php endforeach; ?>
+  </table>
+  <?php endif; ?>
+
+  <p class="note">Comptage anonyme : l'appli envoie au plus un signal par jour, avec un numéro tiré au hasard à l'installation,
+  sa plateforme et sa version. Le serveur ne garde ni adresse IP, ni position, ni heure. Seules les versions de Spot
+  qui envoient ce signal (2.19 et suivantes) sont comptées.</p>
+</main>
+</body>
+</html>

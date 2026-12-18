@@ -4,6 +4,8 @@
 
 :8080 {
 	redir /api /api/
+	# page des statistiques d'utilisation
+	redir /stats /api/stats.php?{query}
 	handle_path /api/* {
 		root * /api
 		php_fastcgi spot-php:9000
