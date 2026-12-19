@@ -6,9 +6,14 @@
 	redir /api /api/
 	# page des statistiques d'utilisation
 	redir /stats /api/stats.php?{query}
+	# Ma sortie : page de suivi en direct (lien envoyé par l'appli) et modération
+	redir /suivi /api/suivi.php?{query}
+	redir /moderation /api/moderation.php?{query}
 	handle_path /api/* {
 		root * /api
 		php_fastcgi spot-php:9000
+		# fichiers fixes de l'API (carte Leaflet de la page /suivi)
+		file_server
 	}
 	handle {
 		root * /srv
