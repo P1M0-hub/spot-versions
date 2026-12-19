@@ -10,6 +10,7 @@
  *   index.php?r=windy&bbox=N,E,S,O
  *   index.php?r=slf&path=stations   |  index.php?r=slf&path=daily-snow&period_in_days=7
  *   index.php?r=ping&id=…&p=android&v=2.19.0   signal anonyme quotidien (comptage)
+ *   index.php?r=sorties | sortie | suivi …     « Ma sortie » (voir sorties.php)
  *   index.php                           page de vérification de l'installation
  *
  * Ce n'est pas un relais ouvert : seuls ces points d'accès, avec ces
@@ -336,6 +337,13 @@ if ($route === 'ping') {
         fail(503, 'Base indisponible');
     }
     $ok ? send_json(200, '{"ok":true}') : fail(400, 'Paramètres invalides');
+}
+
+// Notre serveur : « Ma sortie » (sorties publiées 7 jours, position en direct), voir sorties.php.
+if (in_array($route, ['sorties', 'sortie', 'sortie_photo_voir', 'sortie_publier', 'sortie_modifier', 'sortie_photo',
+    'sortie_retirer', 'sortie_signaler', 'suivi_creer', 'suivi_envoi', 'suivi'], true)) {
+    require_once __DIR__ . '/sorties.php';
+    sorties_route($route, $config);
 }
 
 $cache = new Cache($config);

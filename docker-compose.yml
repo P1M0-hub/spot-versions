@@ -22,6 +22,8 @@ services:
       WINDY_CLE: ${WINDY_CLE:-}
       # facultatif : si rempli dans .env, la page /stats demande ce mot (…/stats?cle=…)
       STATS_CLE: ${STATS_CLE:-}
+      # page /moderation (sorties signalées) : …/moderation?cle=… ; vide = STATS_CLE
+      MODERATION_CLE: ${MODERATION_CLE:-}
     volumes:
       - ./api:/api:ro
     depends_on: [spot-db]
