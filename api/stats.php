@@ -9,6 +9,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/utilisation.php';
+require_once __DIR__ . '/maj.php';
 $config = (array) require __DIR__ . '/config.php';
 
 header('Cache-Control: no-store');
@@ -24,6 +25,7 @@ if ($cle !== '' && !hash_equals($cle, (string) ($_GET['cle'] ?? ''))) {
 
 try {
     $st = utilisation_stats(utilisation_base($config));
+    $st['plantages_14_jours'] = plantage_liste(plantage_base($config));
 } catch (Throwable $e) {
     http_response_code(503);
     header('Content-Type: text/plain; charset=utf-8');
@@ -125,6 +127,9 @@ $graphSemaines = barres(
   td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid #222; }
   td:last-child, th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   th { color: #999; font-weight: 600; }
+  td.erreur { text-align: left; font-size: 13px; }
+  td.erreur summary { cursor: pointer; }
+  td.erreur pre { white-space: pre-wrap; word-break: break-all; color: #bbb; font-size: 11px; margin: 6px 0 0; }
   .note { color: #888; font-size: 13px; margin-top: 32px; }
   @media (max-width: 560px) { .tuiles { grid-template-columns: repeat(2, 1fr); } }
 </style>
@@ -159,6 +164,19 @@ $graphSemaines = barres(
     <tr><th>Plateforme</th><th>Version</th><th>Utilisateurs</th></tr>
     <?php foreach ($st['versions_7_jours'] as $v): ?>
     <tr><td><?= $h(ucfirst($v['plateforme'])) ?></td><td><?= $h($v['version']) ?></td><td><?= $v['utilisateurs'] ?></td></tr>
+    <?php endforeach; ?>
+  </table>
+  <?php endif; ?>
+
+  <h2>Plantages signalés (14 derniers jours)</h2>
+  <?php if (!$st['plantages_14_jours']): ?>
+    <p class="sous">Aucun plantage signalé.</p>
+  <?php else: ?>
+  <table>
+    <tr><th>Dernier jour</th><th>Version</th><th>Erreur</th><th>Fois</th></tr>
+    <?php foreach ($st['plantages_14_jours'] as $c): ?>
+    <tr><td><?= $h($date($c['dernier'])) ?></td><td><?= $h(ucfirst($c['plateforme']) . ' ' . $c['version']) ?></td>
+      <td class="erreur"><details><summary><?= $h(mb_strimwidth(strtok($c['message'], "\n"), 0, 90, '…')) ?></summary><pre><?= $h($c['message']) ?></pre></details></td><td><?= $c['nombre'] ?></td></tr>
     <?php endforeach; ?>
   </table>
   <?php endif; ?>

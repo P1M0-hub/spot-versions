@@ -11,6 +11,7 @@
  *   index.php?r=slf&path=stations   |  index.php?r=slf&path=daily-snow&period_in_days=7
  *   index.php?r=ping&id=…&p=android&v=2.19.0   signal anonyme quotidien (comptage)
  *   index.php?r=sorties | sortie | suivi …     « Ma sortie » (voir sorties.php)
+ *   index.php?r=maj | plantage          mises à jour de l'appli, plantages signalés (voir maj.php)
  *   index.php                           page de vérification de l'installation
  *
  * Ce n'est pas un relais ouvert : seuls ces points d'accès, avec ces
@@ -414,6 +415,15 @@ switch ($route) {
             cached($cache, $base . 'daily-snow?' . http_build_query($q), [], TTL['slf_daily']);
         }
         fail(400, 'Chemin SLF non autorisé');
+
+    // Notre serveur : mises à jour de l'appli et plantages signalés (voir maj.php).
+    case 'maj':
+        require_once __DIR__ . '/maj.php';
+        maj_route($cache);
+
+    case 'plantage':
+        require_once __DIR__ . '/maj.php';
+        plantage_route($config);
 
     default:
         fail(404, 'Service inconnu');
