@@ -6,5 +6,5 @@
 // ouverture (au lieu d'une fois par jour). '' = pas de minimum.
 // Exemple : '2.21.0'. À changer ici, puis demande de fusion vers « serveur ».
 return [
-    'version_minimale' => '',
+    'version_minimale' => '2.21.0',
 ];
