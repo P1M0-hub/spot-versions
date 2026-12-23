@@ -5,6 +5,7 @@
  *
  *   index.php?r=status                  services disponibles (JSON)
  *   index.php?r=c2c&path=/partner-outings&act=…&bbox=…&date=…&limit=…&offset=…
+ *   index.php?r=c2c&path=/waypoints&wtyp=…&bbox=…   |  path=/waypoints/12345  (refuges)
  *   index.php?r=skitour&path=/sorties&j=8&c=1&l=1000
  *   index.php?r=skitour&path=/sortie/12345
  *   index.php?r=windy&bbox=N,E,S,O
@@ -42,6 +43,7 @@ $config = array_merge(
 /** Durées de cache (secondes). */
 const TTL = [
     'c2c' => 900,             // sorties : 15 min
+    'huts' => 86400,          // refuges : 24 h
     'skitour_feed' => 1800,   // flux Skitour : 30 min (quota 1000/jour)
     'skitour_one' => 86400,   // une sortie Skitour : 24 h
     'windy' => 300,           // webcams : 5 min (liens d'images à durée limitée)
@@ -310,6 +312,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
 
 $features = [
     'outings' => true,
+    'huts' => true,
     'skitour' => $config['skitour_key'] !== '',
     'webcams' => $config['windy_key'] !== '',
     'slf' => true,
@@ -360,6 +363,19 @@ switch ($route) {
 
     case 'c2c':
         $path = (string) ($_GET['path'] ?? '');
+        if (preg_match('#^/waypoints/\d{1,9}$#', $path)) {
+            cached($cache, 'https://api.camptocamp.org' . $path, [], TTL['huts']);
+        }
+        if ($path === '/waypoints') {
+            $q = pick([
+                'wtyp' => '/^[a-z_,]{1,60}$/',
+                'bbox' => NUM_LIST,
+                'limit' => '/^\d{1,3}$/',
+                'offset' => '/^\d{1,5}$/',
+            ]);
+            if (!isset($q['bbox'])) fail(400, 'Paramètre bbox manquant');
+            cached($cache, 'https://api.camptocamp.org/waypoints?' . http_build_query($q), [], TTL['huts']);
+        }
         if (!in_array($path, ['/partner-outings', '/outings'], true)) fail(400, 'Chemin Camptocamp non autorisé');
         $q = pick([
             'act' => '/^[a-z_,]{1,60}$/',
@@ -396,7 +412,7 @@ switch ($route) {
         if (!$features['webcams']) fail(503, 'Clé Windy absente de config.php');
         $q = pick(['bbox' => NUM_LIST]);
         if (!isset($q['bbox'])) fail(400, 'Paramètre bbox manquant');
-        $q += ['limit' => '50', 'include' => 'images,location', 'lang' => 'fr'];
+        $q += ['limit' => '50', 'include' => 'images,location,urls', 'lang' => 'fr'];
         cached(
             $cache,
             'https://api.windy.com/webcams/api/v3/webcams?' . http_build_query($q),
