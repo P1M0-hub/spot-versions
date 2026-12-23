@@ -2,7 +2,8 @@
 /**
  * Page des statistiques d'utilisation de Spot : https://spot.maxofficine.fr/stats
  * Seulement des totaux anonymes (voir utilisation.php).
- * Si STATS_CLE est rempli dans le .env du serveur, la page demande ?cle=…
+ * Page publique. Avec ?cle=… (STATS_CLE, sinon MODERATION_CLE), elle montre
+ * aussi le texte complet des plantages.
  * Ajouter &format=json pour obtenir les chiffres bruts.
  */
 
@@ -15,17 +16,26 @@ $config = (array) require __DIR__ . '/config.php';
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 
-$cle = getenv('STATS_CLE') ?: '';
-if ($cle !== '' && !hash_equals($cle, (string) ($_GET['cle'] ?? ''))) {
-    http_response_code(403);
-    header('Content-Type: text/plain; charset=utf-8');
-    echo "Page réservée : ajoutez ?cle=… à l'adresse.\n";
-    exit;
+// La page est publique. Le détail des plantages (texte de l'erreur) ne
+// s'affiche qu'avec ?cle=… : il peut contenir une position ou un texte saisi,
+// et n'importe qui peut envoyer un faux rapport. Mot : STATS_CLE, sinon MODERATION_CLE.
+$cle = getenv('STATS_CLE') ?: (getenv('MODERATION_CLE') ?: '');
+$detail = $cle !== '' && hash_equals($cle, (string) ($_GET['cle'] ?? ''));
+
+/** Nom du type d'erreur seulement (« StateError », « RangeError »…), sans son texte. */
+function plantage_type(string $message): string
+{
+    if (str_starts_with($message, 'Démarrage interrompu')) return 'Démarrage interrompu';
+    return preg_match('/^\s*([A-Z][A-Za-z0-9_]*(?:Error|Exception))\b/', $message, $m) ? $m[1] : 'Autre erreur';
 }
 
 try {
     $st = utilisation_stats(utilisation_base($config));
     $st['plantages_14_jours'] = plantage_liste(plantage_base($config));
+    if (!$detail) {
+        foreach ($st['plantages_14_jours'] as &$c) $c['message'] = plantage_type($c['message']);
+        unset($c);
+    }
 } catch (Throwable $e) {
     http_response_code(503);
     header('Content-Type: text/plain; charset=utf-8');
@@ -176,7 +186,7 @@ $graphSemaines = barres(
     <tr><th>Dernier jour</th><th>Version</th><th>Erreur</th><th>Fois</th></tr>
     <?php foreach ($st['plantages_14_jours'] as $c): ?>
     <tr><td><?= $h($date($c['dernier'])) ?></td><td><?= $h(ucfirst($c['plateforme']) . ' ' . $c['version']) ?></td>
-      <td class="erreur"><details><summary><?= $h(mb_strimwidth(strtok($c['message'], "\n"), 0, 90, '…')) ?></summary><pre><?= $h($c['message']) ?></pre></details></td><td><?= $c['nombre'] ?></td></tr>
+      <td class="erreur"><?php if ($detail): ?><details><summary><?= $h(mb_strimwidth(strtok($c['message'], "\n"), 0, 90, '…')) ?></summary><pre><?= $h($c['message']) ?></pre></details><?php else: ?><?= $h($c['message']) ?><?php endif; ?></td><td><?= $c['nombre'] ?></td></tr>
     <?php endforeach; ?>
   </table>
   <?php endif; ?>
