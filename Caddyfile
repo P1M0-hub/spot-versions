@@ -8,6 +8,8 @@
 	redir /stats /api/stats.php?{query}
 	# Ma sortie : page de suivi en direct (lien envoyé par l'appli) et modération
 	redir /suivi /api/suivi.php?{query}
+	# une sortie publiée : lien à envoyer à ses amis
+	redir /sortie /api/sortie.php?{query}
 	redir /moderation /api/moderation.php?{query}
 	handle_path /api/* {
 		root * /api
