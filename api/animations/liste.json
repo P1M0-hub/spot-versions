@@ -1,6 +1,5 @@
 {
   "animations": [
-    {"fichier": "partager-1.mp4", "octets": 834908, "titre": "Partager Spot : le bouton en 3D"},
-    {"fichier": "meteo-3d-1.mp4", "octets": 5406062, "titre": "Météo 3D : Aiguille du Midi"}
+    {"fichier": "partager-1.mp4", "octets": 1275135, "titre": "Partager Spot : le bouton en 3D"}
   ]
 }
