@@ -34,6 +34,17 @@ L'appli web (Flutter compilée) ne passe pas par cette branche : elle vient de l
 - Le service web garde la ligne `ports: ["${PORT:-127.0.0.1:8080}:8080"]` : c'est par là qu'arrive spot.maxofficine.fr.
 - Les services gardent leurs noms `web`, `spot-php`, `spot-db` : la sauvegarde de nuit de la base en dépend.
 
+## Les animations de l'accueil (`api/animations/`)
+
+L'appli Android lit `api/animations/liste.json` à chaque lancement, télécharge les vidéos de la liste et en joue une au hasard
+à l'accueil. Sans vidéo, elle montre le logo seul.
+
+- **Ajouter** : déposer la vidéo dans le dossier et l'inscrire dans la liste, avec sa taille exacte en octets.
+- **Remplacer** : donner un nouveau nom (`partager-1.mp4` devient `partager-2.mp4`), sinon les téléphones gardent l'ancienne.
+- **Retirer** : l'enlever de la liste, puis effacer le fichier. Les téléphones l'effacent au lancement suivant.
+- Format : MP4 (H.264), debout, sans son. Nom en minuscules, chiffres et tirets. 10 vidéos au plus, de 15 Mo au plus chacune
+  (viser moins de 6 Mo : le disque du serveur est petit et les téléphones les reçoivent en données mobiles).
+
 ## Limites du serveur
 
 - Petit serveur : mémoire plafonnée à 700 Mo, environ 2,5 Go de disque libres. Pas de compilation Flutter là-bas.
