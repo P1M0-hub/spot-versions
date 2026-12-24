@@ -10,5 +10,18 @@
     {"fichier": "enregistrement-1.mp4", "octets": 4099423, "titre": "Enregistrer sa sortie"},
     {"fichier": "suivi-1.mp4", "octets": 3640775, "titre": "Le suivi de sortie"},
     {"fichier": "partager-1.mp4", "octets": 1275135, "titre": "Partager Spot"}
+  ],
+  "ouverture": [
+    "couches-carte-1.mp4",
+    "couches-meteo-1.mp4",
+    "meteogramme-1.mp4",
+    "partager-1.mp4",
+    "meteo-3d-1.mp4",
+    "modeles-radar-1.mp4",
+    "favoris-1.mp4",
+    "partage-photo-3.mp4",
+    "enregistrement-1.mp4",
+    "suivi-1.mp4",
+    "partager-1.mp4"
   ]
 }
