@@ -42,7 +42,8 @@ L'appli Android lit `api/animations/liste.json` à chaque lancement, télécharg
 - **Ajouter** : déposer la vidéo dans le dossier et l'inscrire dans la liste, avec sa taille exacte en octets.
 - **Remplacer** : donner un nouveau nom (`partager-1.mp4` devient `partager-2.mp4`), sinon les téléphones gardent l'ancienne.
 - **Retirer** : l'enlever de la liste, puis effacer le fichier. Les téléphones l'effacent au lancement suivant.
-- Format : MP4 (H.264), debout, sans son. Nom en minuscules, chiffres et tirets. 10 vidéos au plus, de 15 Mo au plus chacune
+- L'ordre de la liste et les titres (`titre`) sont ceux du menu Paramètres > Tuto de l'appli.
+- Format : MP4 (H.264), debout, sans son. Nom en minuscules, chiffres et tirets. 15 vidéos au plus, de 15 Mo au plus chacune
   (viser moins de 6 Mo : le disque du serveur est petit et les téléphones les reçoivent en données mobiles).
 
 ## Limites du serveur
