@@ -1,5 +1,6 @@
 {
   "animations": [
+    {"fichier": "partage-photo-3.mp4", "octets": 418423, "titre": "Spot, entre utilisateurs"},
     {"fichier": "couches-carte-1.mp4", "octets": 4987072, "titre": "Les couches de la carte"},
     {"fichier": "couches-meteo-1.mp4", "octets": 5830445, "titre": "Les couches météo"},
     {"fichier": "meteogramme-1.mp4", "octets": 2097891, "titre": "Le météogramme"},
@@ -8,7 +9,6 @@
     {"fichier": "favoris-1.mp4", "octets": 4291369, "titre": "Les favoris"},
     {"fichier": "enregistrement-1.mp4", "octets": 4099423, "titre": "Enregistrer sa sortie"},
     {"fichier": "suivi-1.mp4", "octets": 3640775, "titre": "Le suivi de sortie"},
-    {"fichier": "partager-1.mp4", "octets": 1275135, "titre": "Partager Spot"},
-    {"fichier": "partage-photo-3.mp4", "octets": 418423, "titre": "Spot, entre utilisateurs"}
+    {"fichier": "partager-1.mp4", "octets": 1275135, "titre": "Partager Spot"}
   ]
 }
