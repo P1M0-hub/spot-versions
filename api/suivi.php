@@ -42,7 +42,7 @@ if (!preg_match('/^[0-9a-f]{16}$/', $id)) $id = '';
 <body>
 <div id="carte"></div>
 <div id="bandeau"><span id="rond"></span><span id="etat"><b>EN DIRECT</b></span><span id="info">Chargement…</span></div>
-<div id="pied">Position envoyée par l'appli <a href="https://github.com/P1M0-hub/spot-versions">Spot</a> toutes les 5 minutes.
+<div id="pied">Position envoyée par l'appli <a href="https://spot.maxofficine.fr/">Spot</a> toutes les 5 minutes.
 En cas d'urgence en montagne : <b>112</b>.</div>
 <script src="leaflet/leaflet.js"></script>
 <script>

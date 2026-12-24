@@ -214,8 +214,8 @@ function fetch_url(string $url, array $headers): array
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_FOLLOWLOCATION => true,
             CURLOPT_MAXREDIRS => 3,
-            CURLOPT_CONNECTTIMEOUT => 10,
-            CURLOPT_TIMEOUT => 30,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 15, // 4 demandes à la fois au plus : ne pas les bloquer longtemps
             CURLOPT_ENCODING => '',
             CURLOPT_HTTPHEADER => $headers,
         ]);
@@ -227,7 +227,7 @@ function fetch_url(string $url, array $headers): array
     $ctx = stream_context_create(['http' => [
         'method' => 'GET',
         'header' => implode("\r\n", $headers),
-        'timeout' => 30,
+        'timeout' => 15,
         'ignore_errors' => true,
     ]]);
     $body = @file_get_contents($url, false, $ctx);
