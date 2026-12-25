@@ -20,4 +20,11 @@ try {
 } catch (Throwable $e) {
     $liste = ['animations' => array_slice(Tutos::depot(), 0, TUTOS_MAX)];
 }
+// Ordre de passage à l'ouverture du dépôt (« ouverture »), s'il existe : gardé,
+// sans les vidéos qui ne sont pas servies aujourd'hui.
+$depot = json_decode((string) @file_get_contents(__DIR__ . '/animations/liste.json'), true);
+if (is_array($depot['ouverture'] ?? null)) {
+    $servies = array_column($liste['animations'], 'fichier', 'fichier');
+    $liste = ['ouverture' => array_values(array_filter($depot['ouverture'], fn($f) => is_string($f) && isset($servies[$f])))] + $liste;
+}
 echo json_encode($liste, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT), "\n";
