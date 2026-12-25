@@ -1,14 +1,14 @@
 {
   "animations": [
-    {"fichier": "partage-photo-4.mp4", "octets": 2804762, "titre": "Spot, entre utilisateurs"},
-    {"fichier": "couches-carte-3.mp4", "octets": 11570223, "titre": "Préparer sa sortie"},
+    {"fichier": "partage-photo-5.mp4", "octets": 2752120, "titre": "Spot, entre utilisateurs"},
+    {"fichier": "couches-carte-4.mp4", "octets": 11545341, "titre": "Préparer sa sortie"},
     {"fichier": "couches-meteo-3.mp4", "octets": 7525633, "titre": "Les couches météo"},
     {"fichier": "meteogramme-2.mp4", "octets": 4409817, "titre": "Le météogramme"},
     {"fichier": "meteo-3d-1.mp4", "octets": 6158539, "titre": "La météo en 3D"},
-    {"fichier": "modeles-radar-2.mp4", "octets": 6528352, "titre": "Les modèles et le radar"},
+    {"fichier": "modeles-radar-3.mp4", "octets": 6689552, "titre": "Les modèles et le radar"},
     {"fichier": "favoris-2.mp4", "octets": 5005641, "titre": "Les favoris"},
-    {"fichier": "enregistrement-3.mp4", "octets": 11670239, "titre": "Enregistrer sa sortie"},
-    {"fichier": "suivi-3.mp4", "octets": 10357763, "titre": "Le suivi de sortie"},
-    {"fichier": "partager-2.mp4", "octets": 5210539, "titre": "Partager Spot"}
+    {"fichier": "enregistrement-4.mp4", "octets": 11795726, "titre": "Enregistrer sa sortie"},
+    {"fichier": "suivi-4.mp4", "octets": 10354055, "titre": "Le suivi de sortie"},
+    {"fichier": "partager-3.mp4", "octets": 5149050, "titre": "Partager Spot"}
   ]
 }
