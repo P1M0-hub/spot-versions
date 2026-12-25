@@ -10,6 +10,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./api:/api:ro
       - ${WEB_DIR:-./app/build/web}:/srv:ro
+      # vidéos et images envoyées depuis /moderation (lecture seule ici)
+      - medias:/medias:ro
   spot-php:
     build: ./php
     restart: unless-stopped
@@ -22,10 +24,14 @@ services:
       WINDY_CLE: ${WINDY_CLE:-}
       # facultatif : mot pour voir le détail des plantages sur /stats (…/stats?cle=…) ; la page reste publique
       STATS_CLE: ${STATS_CLE:-}
-      # page /moderation (sorties signalées) : …/moderation?cle=… ; vide = STATS_CLE
+      # page /moderation : mot de la toute première connexion (identifiant « admin ») ; vide = STATS_CLE
       MODERATION_CLE: ${MODERATION_CLE:-}
+      # secours si le mot de passe admin est perdu (voir api/admin.inc.php) ; vide en temps normal
+      ADMIN_SECOURS: ${ADMIN_SECOURS:-}
     volumes:
       - ./api:/api:ro
+      # vidéos et images envoyées depuis /moderation : gardées d'une mise à jour à l'autre
+      - medias:/medias
     depends_on: [spot-db]
   spot-db:
     image: mariadb:11.4
@@ -40,3 +46,4 @@ services:
       - donnees:/var/lib/mysql
 volumes:
   donnees:
+  medias:

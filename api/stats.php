@@ -2,8 +2,9 @@
 /**
  * Page des statistiques d'utilisation de Spot : https://spot.maxofficine.fr/stats
  * Seulement des totaux anonymes (voir utilisation.php).
- * Page publique. Avec ?cle=… (STATS_CLE, sinon MODERATION_CLE), elle montre
- * aussi le texte complet des plantages.
+ * Page publique. Pour un compte connecté à /moderation, elle montre aussi le
+ * texte complet des plantages. Tant que le compte admin n'existe pas,
+ * ?cle=… (STATS_CLE, sinon MODERATION_CLE) le montre aussi.
  * Ajouter &format=json pour obtenir les chiffres bruts.
  */
 
@@ -11,16 +12,26 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/utilisation.php';
 require_once __DIR__ . '/maj.php';
+require_once __DIR__ . '/admin.inc.php';
 $config = (array) require __DIR__ . '/config.php';
 
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 
 // La page est publique. Le détail des plantages (texte de l'erreur) ne
-// s'affiche qu'avec ?cle=… : il peut contenir une position ou un texte saisi,
-// et n'importe qui peut envoyer un faux rapport. Mot : STATS_CLE, sinon MODERATION_CLE.
-$cle = getenv('STATS_CLE') ?: (getenv('MODERATION_CLE') ?: '');
-$detail = $cle !== '' && hash_equals($cle, (string) ($_GET['cle'] ?? ''));
+// s'affiche qu'une fois connecté à /moderation : il peut contenir une position
+// ou un texte saisi, et n'importe qui peut envoyer un faux rapport.
+// Ancien accès par ?cle=… : seulement tant que le compte admin n'existe pas.
+$detail = admin_session($config) !== null;
+if (!$detail && isset($_GET['cle'])) {
+    $cle = getenv('STATS_CLE') ?: (getenv('MODERATION_CLE') ?: '');
+    try {
+        $sansAdmin = !Comptes::ouvrir($config)->adminExiste();
+    } catch (Throwable $e) {
+        $sansAdmin = false;
+    }
+    $detail = $sansAdmin && $cle !== '' && hash_equals($cle, (string) $_GET['cle']);
+}
 
 /** Nom du type d'erreur seulement (« StateError », « RangeError »…), sans son texte. */
 function plantage_type(string $message): string

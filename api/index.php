@@ -437,6 +437,11 @@ switch ($route) {
         require_once __DIR__ . '/maj.php';
         maj_route($cache);
 
+    // Notre serveur : messages et ouvertures programmés depuis /moderation (voir annonces.inc.php).
+    case 'annonces':
+        require_once __DIR__ . '/annonces.inc.php';
+        annonces_route($config);
+
     case 'plantage':
         require_once __DIR__ . '/maj.php';
         plantage_route($config);
