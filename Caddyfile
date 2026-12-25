@@ -11,6 +11,36 @@
 	# une sortie publiée : lien à envoyer à ses amis
 	redir /sortie /api/sortie.php?{query}
 	redir /moderation /api/moderation.php?{query}
+	# vidéos tuto : la liste est calculée par PHP (ordre et dates réglés sur /moderation) ;
+	# une vidéo est cherchée dans le dépôt (api/animations), sinon parmi celles envoyées depuis /moderation
+	handle_path /api/animations/* {
+		@liste path /liste.json
+		handle @liste {
+			root * /api
+			rewrite * /animations-liste.php
+			php_fastcgi spot-php:9000
+		}
+		@depot file {
+			root /api/animations
+		}
+		handle @depot {
+			root * /api/animations
+			file_server
+		}
+		handle {
+			root * /medias/animations
+			file_server
+		}
+	}
+	# images et animations d'ouverture envoyées depuis /moderation (volume medias)
+	handle_path /api/medias/* {
+		@permis path_regexp ^/accueil/[a-z0-9][a-z0-9-]*\.(mp4|jpg|png|webp)$
+		handle @permis {
+			root * /medias
+			file_server
+		}
+		respond 404
+	}
 	handle_path /api/* {
 		root * /api
 		php_fastcgi spot-php:9000

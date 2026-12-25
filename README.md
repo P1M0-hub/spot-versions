@@ -34,7 +34,24 @@ L'appli web (Flutter compilée) ne passe pas par cette branche : elle vient de l
 - Le service web garde la ligne `ports: ["${PORT:-127.0.0.1:8080}:8080"]` : c'est par là qu'arrive spot.maxofficine.fr.
 - Les services gardent leurs noms `web`, `spot-php`, `spot-db` : la sauvegarde de nuit de la base en dépend.
 
+## La page d'administration (`/moderation`)
+
+https://spot.maxofficine.fr/moderation : identifiant et mot de passe (voir `api/admin.inc.php`).
+
+- Première connexion : identifiant `admin` et le mot `MODERATION_CLE` du `.env`. Ensuite, le mot de passe se change
+  dans l'onglet Comptes et le mot du `.env` n'ouvre plus rien (ni `?cle=` dans l'adresse).
+- Mot de passe admin perdu : écrire un nouveau mot (10 signes au moins) dans `ADMIN_SECOURS` du `.env`, relancer
+  (`docker compose up -d`), se connecter avec `admin` et ce mot. Il ne sert qu'une fois ; vider ensuite `ADMIN_SECOURS`.
+- Onglets : vidéos tuto (ordre, titre, dates, masquer, ajout), ouverture temporaire (image ou vidéo entre deux dates),
+  messages (fenêtre à l'ouverture de l'appli), sorties (modération), comptes (+ journal), lien vers /stats.
+- Les fichiers envoyés depuis la page vont dans le volume Docker `medias` : ils survivent aux mises à jour, mais
+  ne sont pas dans la sauvegarde de nuit de la base.
+
 ## Les animations de l'accueil (`api/animations/`)
+
+La liste `liste.json` servie aux téléphones est maintenant calculée par `api/animations-liste.php` : elle part de
+`api/animations/liste.json` du dépôt, y ajoute les vidéos envoyées depuis `/moderation`, et applique l'ordre, les dates
+et les vidéos masquées réglés là-bas. Ce qui suit reste valable pour les vidéos du dépôt.
 
 L'appli Android lit `api/animations/liste.json` à chaque lancement, télécharge les vidéos de la liste et en joue une au hasard
 à l'accueil. Sans vidéo, elle montre le logo seul.
