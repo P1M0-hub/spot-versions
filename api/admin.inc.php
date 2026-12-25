@@ -417,6 +417,7 @@ function admin_onglets(): array
         'tutos' => 'Vidéos tuto',
         'ouverture' => 'Ouverture',
         'messages' => 'Messages',
+        'recus' => 'Reçus',
         'sorties' => 'Sorties',
         'comptes' => 'Comptes',
     ];
