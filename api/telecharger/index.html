@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spot · appli web et application Android</title>
+<meta name="description" content="Spot : cartes, météo et préparation de sorties en montagne. Utilisez l'appli web ou téléchargez l'application Android. Développé par Jérôme Peter.">
+<link rel="icon" href="/favicon.png">
+<style>
+  :root { --jaune: #FFD400; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: #eee; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 18px 56px; }
+  .logo { display: block; width: 84px; height: 84px; border-radius: 20px; margin: 0 0 18px; }
+  h1 { font-size: 40px; font-weight: 900; margin: 0 0 6px; }
+  h1 span { color: var(--jaune); }
+  .accroche { color: #bbb; margin: 0 0 30px; font-size: 18px; }
+  .choix { display: grid; gap: 14px; }
+  .carte { background: #151515; border-radius: 16px; padding: 20px; }
+  .carte h2 { margin: 0 0 4px; font-size: 20px; }
+  .carte p { margin: 0 0 14px; color: #aaa; font-size: 15px; }
+  .bouton { display: inline-block; background: var(--jaune); color: #000; font-weight: 800; text-decoration: none;
+            padding: 12px 20px; border-radius: 12px; }
+  .bouton.discret { background: transparent; color: var(--jaune); border: 2px solid var(--jaune); }
+  .bouton:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .version { color: #888; font-size: 13px; margin-top: 10px; min-height: 1.2em; }
+  details { margin-top: 26px; color: #bbb; }
+  summary { cursor: pointer; font-weight: 700; color: #eee; }
+  details ol, details ul { padding-left: 22px; margin: 10px 0 0; }
+  details li { margin-bottom: 6px; }
+  footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid #222; color: #888; font-size: 14px; }
+  a { color: var(--jaune); }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/icons/Icon-192.png" alt="Logo de Spot" width="84" height="84">
+  <h1>Spot<span>.</span></h1>
+  <p class="accroche">Cartes, météo et préparation de vos sorties en montagne.</p>
+
+  <div class="choix">
+    <section class="carte">
+      <h2>Utiliser l'appli web</h2>
+      <p>Rien à installer : elle s'ouvre directement dans votre navigateur, sur ordinateur, tablette ou téléphone.</p>
+      <a class="bouton" href="/">Ouvrir Spot</a>
+    </section>
+
+    <section class="carte">
+      <h2>Télécharger l'application Android</h2>
+      <p>Le fichier d'installation (APK) est publié sur GitHub. L'application vous prévient ensuite des nouvelles versions.</p>
+      <a class="bouton discret" id="apk" href="https://github.com/P1M0-hub/spot-versions/releases/latest/download/spot.apk">Télécharger l'APK</a>
+      <div class="version" id="version"></div>
+    </section>
+  </div>
+
+  <details>
+    <summary>Comment installer l'application Android ?</summary>
+    <ol>
+      <li>Touchez « Télécharger l'APK » depuis votre téléphone et ouvrez le fichier <code>spot.apk</code> une fois téléchargé.</li>
+      <li>Android peut demander d'autoriser l'installation depuis ce navigateur (« sources inconnues ») : acceptez pour cette fois.</li>
+      <li>Les mises à jour suivantes sont proposées par l'application elle-même.</li>
+    </ol>
+  </details>
+
+  <details id="nouveautes" hidden>
+    <summary>Nouveautés de la dernière version</summary>
+    <ul id="notes"></ul>
+  </details>
+
+  <footer>
+    Spot est développé par <strong>Jérôme Peter</strong>.
+    <a href="/stats">Statistiques d'utilisation</a> (comptage anonyme).
+  </footer>
+</main>
+<script>
+// Facultatif : affiche le numéro de la dernière version et ses nouveautés. Sans ce script, la page fonctionne pareil.
+fetch('/api/?r=maj', {cache: 'no-store'}).then(r => r.ok ? r.json() : null).then(m => {
+  if (!m || !m.version) return;
+  document.getElementById('version').textContent = 'Dernière version : ' + m.version;
+  const lignes = String(m.notes || '').split('\n').map(l => l.trim()).filter(l => l.startsWith('-')).slice(0, 8);
+  if (!lignes.length) return;
+  const ul = document.getElementById('notes');
+  for (const l of lignes) { const li = document.createElement('li'); li.textContent = l.replace(/^-\s*/, ''); ul.appendChild(li); }
+  document.getElementById('nouveautes').hidden = false;
+}).catch(() => {});
+</script>
+</body>
+</html>

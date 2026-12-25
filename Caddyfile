@@ -4,6 +4,13 @@
 
 :8080 {
 	redir /api /api/
+	# page de présentation : appli web ou téléchargement de l'APK (un seul fichier fixe, api/telecharger/index.html)
+	@telecharger path /telecharger /telecharger/
+	handle @telecharger {
+		rewrite * /index.html
+		root * /api/telecharger
+		file_server
+	}
 	# page des statistiques d'utilisation
 	redir /stats /api/stats.php?{query}
 	# Ma sortie : page de suivi en direct (lien envoyé par l'appli) et modération
