@@ -6,6 +6,7 @@
  *  - Vidéos tuto : ordre, titre, période de passage, masquer, ajouter une vidéo ;
  *  - Ouverture : image ou animation à l'ouverture de Spot entre deux dates ;
  *  - Messages : fenêtre affichée une fois à l'ouverture de Spot ;
+ *  - Reçus : messages écrits depuis l'appli (Paramètres > Contact) ;
  *  - Sorties : modération des « Sorties Spot » (signalements, effacement,
  *    appareils bloqués) ;
  *  - Comptes : mot de passe, comptes de modération, journal des actions ;
@@ -20,6 +21,7 @@ require_once __DIR__ . '/admin.inc.php';
 require_once __DIR__ . '/sorties.php';
 require_once __DIR__ . '/tutos.inc.php';
 require_once __DIR__ . '/annonces.inc.php';
+require_once __DIR__ . '/contact.inc.php';
 $config = (array) require __DIR__ . '/config.php';
 
 $moi = admin_exiger($config);
@@ -38,6 +40,7 @@ try {
 }
 $tutos = new Tutos($db);
 $annonces = new Annonces($db);
+$contacts = new Contacts($db);
 
 /** Renvoie vers la page (évite de renvoyer le formulaire en rechargeant). */
 function retour(string $vue, string $ok = '', string $erreur = '', string $ancre = ''): never
@@ -85,9 +88,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $comptes->noter('Tuto ' . $p('fichier') . ($action === 'tuto_monter' ? ' monté' : ' descendu'));
                 retour('tutos', '', '', 't-' . $p('fichier'));
             case 'tuto_regler':
-                $tutos->regler($p('fichier'), $p('titre'), $debut, $fin, $p('masque') === '1');
+                $tutos->regler($p('fichier'), $p('titre'), $debut, $fin, $p('masque') === '1', (int) ($p('passages') !== '' ? $p('passages') : 1));
                 $comptes->noter('Tuto ' . $p('fichier') . ' réglé : « ' . $p('titre') . ' »'
-                    . ($debut || $fin ? ' du ' . ($debut ?? '…') . ' au ' . ($fin ?? '…') : '') . ($p('masque') === '1' ? ', masqué' : ''));
+                    . ($debut || $fin ? ' du ' . ($debut ?? '…') . ' au ' . ($fin ?? '…') : '') . ($p('masque') === '1' ? ', masqué' : '')
+                    . ', ' . (int) $p('passages') . ' passage(s) à l\'ouverture');
                 retour('tutos', 'Réglages enregistrés.', '', 't-' . $p('fichier'));
             case 'tuto_effacer':
                 if ($tutos->effacer($p('fichier'))) {
@@ -145,6 +149,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 $comptes->noter("Message n° $id effacé");
                 retour('messages', 'Message effacé.');
 
+            // Messages reçus
+            case 'recu_lu':
+            case 'recu_nonlu':
+                $contacts->marquer((int) $id, $action === 'recu_lu');
+                retour('recus', '', '', "r-$id");
+            case 'recu_effacer':
+                $contacts->effacer((int) $id);
+                $comptes->noter("Message reçu n° $id effacé");
+                retour('recus', 'Message effacé.');
+
             // Comptes
             case 'mot_changer':
                 $u = $comptes->compte($moi['identifiant']);
@@ -193,9 +207,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 // ---------------------------------------------------------------- affichage
 $h = 'admin_h';
 $signales = $s->signalements();
-$titres = ['tutos' => 'Vidéos tuto', 'ouverture' => 'Ouverture de Spot', 'messages' => 'Messages',
+$titres = ['tutos' => 'Vidéos tuto', 'ouverture' => 'Ouverture de Spot', 'messages' => 'Messages', 'recus' => 'Messages reçus',
     'sorties' => 'Sorties : modération', 'comptes' => 'Comptes'];
-admin_entete($titres[$vue], $moi, $vue, ['sorties' => count($signales)]);
+admin_entete($titres[$vue], $moi, $vue, ['sorties' => count($signales), 'recus' => $contacts->nonLus()]);
 if (($_GET['ok'] ?? '') !== ''): ?><p class="ok"><?= nl2br($h($_GET['ok'])) ?></p><?php endif;
 if (($_GET['erreur'] ?? '') !== ''): ?><p class="erreur"><?= $h($_GET['erreur']) ?></p><?php endif;
 
@@ -220,14 +234,21 @@ if ($vue === 'tutos'):
     $liste = $tutos->toutes();
     $enLigne = count(array_filter($liste, fn($t) => admin_etat($t['masque'], $t['debut'], $t['fin'])[0] === 'enligne'));
 ?>
-<p class="aide">L'ordre est celui du menu Paramètres &gt; Tuto de l'appli. À l'ouverture, la version 2.24 joue une vidéo
-au hasard parmi celles en ligne. Une vidéo hors de ses dates ou masquée disparaît des téléphones au lancement suivant,
-et revient toute seule à sa date. <?= $enLigne ?> en ligne aujourd'hui (<?= TUTOS_MAX ?> au plus, les suivantes attendent).</p>
+<p class="aide">L'ordre est celui du menu Paramètres &gt; Tuto et, à partir de la version 2.25, celui de l'ouverture
+de Spot : une vidéo par lancement, à tour de rôle. « Passages » : 0 la garde seulement dans le menu Tuto, 2 la fait
+revenir une deuxième fois (après le premier tour). La 2.24 joue une vidéo au hasard parmi celles en ligne.
+Une vidéo hors de ses dates ou masquée disparaît des téléphones au lancement suivant, et revient toute seule à sa date.
+<?= $enLigne ?> en ligne aujourd'hui (<?= TUTOS_MAX ?> au plus, les suivantes attendent).</p>
+<?php $ordre = $tutos->pourAppli()['ouverture']; if ($ordre):
+    $titresParFichier = array_column($liste, 'titre', 'fichier'); ?>
+<p class="aide"><b>Ordre à l'ouverture :</b> <?= $h(implode(' → ', array_map(fn($f) => $titresParFichier[$f] ?? $f, $ordre))) ?>, puis on recommence.</p>
+<?php endif; ?>
 <?php foreach ($liste as $k => $t): ?>
 <div class="carte" id="t-<?= $h($t['fichier']) ?>">
   <div class="ligne" style="padding:0">
     <div><b><?= $k + 1 ?>. <?= $h($t['titre']) ?></b> <?= $etiquette($t['masque'], $t['debut'], $t['fin']) ?>
-      <div class="info"><?= $h($t['fichier']) ?> · <?= medias_mo($t['octets']) ?> · <?= $t['envoye'] ? 'ajoutée ici' : 'du dépôt' ?></div></div>
+      <div class="info"><?= $h($t['fichier']) ?> · <?= medias_mo($t['octets']) ?> · <?= $t['envoye'] ? 'ajoutée ici' : 'du dépôt' ?>
+        · <?= $t['passages'] === 0 ? 'menu Tuto seulement' : ($t['passages'] === 1 ? '1 passage à l\'ouverture' : $t['passages'] . ' passages à l\'ouverture') ?></div></div>
     <div class="actions" style="margin-top:0">
       <?= str_replace('<button', '<button title="Monter"' . ($k === 0 ? ' disabled' : ''), $bouton('tuto_monter', ['fichier' => $t['fichier']], '▲')) ?>
       <?= str_replace('<button', '<button title="Descendre"' . ($k === count($liste) - 1 ? ' disabled' : ''), $bouton('tuto_descendre', ['fichier' => $t['fichier']], '▼')) ?>
@@ -239,6 +260,8 @@ et revient toute seule à sa date. <?= $enLigne ?> en ligne aujourd'hui (<?= TUT
       <?= admin_champs('tuto_regler', ['fichier' => $t['fichier']]) ?>
       <label>Titre<br><input name="titre" value="<?= $h($t['titre']) ?>" maxlength="120" size="28"></label>
       <?= $periode($t['debut'], $t['fin']) ?>
+      <label>Passages à l'ouverture<br><select name="passages"><?php for ($n = 0; $n <= 3; $n++): ?>
+        <option value="<?= $n ?>" <?= $t['passages'] === $n ? 'selected' : '' ?>><?= $n === 0 ? '0 (menu Tuto seulement)' : $n ?></option><?php endfor; ?></select></label>
       <label><input type="checkbox" name="masque" value="1" <?= $t['masque'] ? 'checked' : '' ?>> Masquer</label>
       <button class="jaune">Enregistrer</button>
     </form>
@@ -337,6 +360,24 @@ pour une nouvelle annonce, créez un nouveau message. <b>Il faut la version 2.25
     <button class="jaune">Enregistrer</button>
   </div>
 </form>
+
+<?php // ------------------------------------------------ Reçus
+elseif ($vue === 'recus'):
+    $liste = $contacts->liste(); ?>
+<p class="aide">Messages écrits depuis l'appli (Paramètres &gt; Contact, version 2.25 et plus). Limites : 3 en 10 minutes
+et 10 par jour depuis une même adresse. Effacés tout seuls au bout d'un an.</p>
+<?php if (!$liste): ?><p class="vide">Aucun message reçu.</p><?php endif; ?>
+<?php foreach ($liste as $m): ?>
+<div class="carte" id="r-<?= (int) $m['id'] ?>" style="<?= $m['lu'] ? 'opacity:.6' : 'border-left:3px solid #ffd400' ?>">
+  <div class="info"><?= date('d/m/Y H:i', (int) $m['cree']) ?> · Spot <?= $h($m['version'] ?: '?') ?> · <?= $h($m['plateforme'] ?: '?') ?>
+    <?= $m['contact'] ? ' · contact : <b>' . $h($m['contact']) . '</b>' : ' · sans contact' ?></div>
+  <div class="fiche" style="color:#eee;margin-top:6px"><?= $h($m['texte']) ?></div>
+  <div class="actions">
+    <?= $m['lu'] ? $bouton('recu_nonlu', ['id' => $m['id']], 'Marquer non lu') : $bouton('recu_lu', ['id' => $m['id']], 'Marquer lu', 'jaune') ?>
+    <?= $bouton('recu_effacer', ['id' => $m['id']], 'Effacer', 'rouge', 'Effacer ce message ?') ?>
+  </div>
+</div>
+<?php endforeach; ?>
 
 <?php // ------------------------------------------------ Sorties
 elseif ($vue === 'sorties'):

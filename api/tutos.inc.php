@@ -11,6 +11,9 @@
  * spot_tutos. Une vidéo du dépôt renommée (partager-1 → partager-2) reprend
  * les réglages de l'ancienne.
  *
+ * Chaque vidéo a aussi un nombre de passages à l'ouverture (0 à 3, 1 par
+ * défaut) : 0 la garde seulement dans le menu Tuto, 2 la fait revenir.
+ *
  * L'appli lit /api/animations/liste.json, désormais calculé ici
  * (animations-liste.php) : seulement les vidéos en ligne aujourd'hui, dans
  * l'ordre choisi, 15 au plus. Les téléphones effacent celles qui sortent de
@@ -45,6 +48,8 @@ final class Tutos
             efface TINYINT NOT NULL DEFAULT 0,
             cree INT NOT NULL DEFAULT 0
         )');
+        // Nombre de passages à l'ouverture de Spot (0 : seulement dans le menu Tuto).
+        $db->exec('ALTER TABLE spot_tutos ADD COLUMN IF NOT EXISTS passages TINYINT NULL');
     }
 
     private static function base(string $fichier): string
@@ -94,6 +99,7 @@ final class Tutos
                 'debut' => $l['debut'] ?? null,
                 'fin' => $l['fin'] ?? null,
                 'masque' => (bool) ($l['masque'] ?? false),
+                'passages' => isset($l['passages']) ? (int) $l['passages'] : 1,
                 'envoye' => false,
             ];
         }
@@ -109,6 +115,7 @@ final class Tutos
                 'debut' => $l['debut'],
                 'fin' => $l['fin'],
                 'masque' => (bool) $l['masque'],
+                'passages' => isset($l['passages']) ? (int) $l['passages'] : 1,
                 'envoye' => true,
             ];
         }
@@ -116,17 +123,27 @@ final class Tutos
         return $r;
     }
 
-    /** Liste servie à l'appli (format de liste.json). */
+    /**
+     * Liste servie à l'appli (format de liste.json) :
+     *  - animations : vidéos en ligne, dans l'ordre (menu Tuto) ;
+     *  - ouverture : ordre de passage à l'ouverture de Spot, une par lancement
+     *    (appli 2.25 et plus). Chaque vidéo y figure autant de fois que son
+     *    nombre de passages : un premier tour dans l'ordre, puis les passages
+     *    en plus, dans l'ordre aussi.
+     */
     public function pourAppli(): array
     {
         $r = [];
+        $tours = [];
         foreach ($this->toutes() as $t) {
             if (admin_etat($t['masque'], $t['debut'], $t['fin'])[0] !== 'enligne') continue;
             if ($t['octets'] <= 0 || $t['octets'] > MEDIA_VIDEO_MAX) continue;
             $r[] = ['fichier' => $t['fichier'], 'octets' => $t['octets'], 'titre' => $t['titre']];
+            for ($k = 0; $k < $t['passages']; $k++) $tours[$k][] = $t['fichier'];
             if (count($r) >= TUTOS_MAX) break;
         }
-        return ['animations' => $r];
+        ksort($tours);
+        return ['ouverture' => array_merge([], ...$tours), 'animations' => $r];
     }
 
     private function ecrire(string $fichier, array $champs): void
@@ -161,12 +178,12 @@ final class Tutos
                 'rang' => ($k + 1) * 10,
                 'titre' => $t['titre'] !== $t['titre_depot'] ? $t['titre'] : null,
                 'debut' => $t['debut'], 'fin' => $t['fin'], 'masque' => (int) $t['masque'],
-                'envoye' => (int) $t['envoye'], 'octets' => $t['octets'],
+                'envoye' => (int) $t['envoye'], 'octets' => $t['octets'], 'passages' => $t['passages'],
             ]);
         }
     }
 
-    public function regler(string $fichier, string $titre, ?string $debut, ?string $fin, bool $masque): bool
+    public function regler(string $fichier, string $titre, ?string $debut, ?string $fin, bool $masque, int $passages = 1): bool
     {
         $t = array_column($this->toutes(), null, 'fichier')[$fichier] ?? null;
         if (!$t) return false;
@@ -175,7 +192,7 @@ final class Tutos
         $this->ecrire($fichier, [
             'titre' => $titre ?? ($t['envoye'] ? $t['titre'] : null),
             'rang' => $t['rang'], 'debut' => $debut, 'fin' => $fin, 'masque' => (int) $masque,
-            'envoye' => (int) $t['envoye'], 'octets' => $t['octets'],
+            'envoye' => (int) $t['envoye'], 'octets' => $t['octets'], 'passages' => max(0, min(3, $passages)),
         ]);
         return true;
     }

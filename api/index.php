@@ -442,6 +442,11 @@ switch ($route) {
         require_once __DIR__ . '/annonces.inc.php';
         annonces_route($config);
 
+    // Notre serveur : messages écrits depuis l'appli (voir contact.inc.php).
+    case 'contact':
+        require_once __DIR__ . '/contact.inc.php';
+        contact_route($config);
+
     case 'plantage':
         require_once __DIR__ . '/maj.php';
         plantage_route($config);
