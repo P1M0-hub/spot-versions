@@ -8,10 +8,10 @@ https://regions.avalanches.org/micro-regions/ (même liste que dans l'appli,
 lib/src/snow.dart). fr.json : noms français des zones, de
 https://regions.avalanches.org/micro-regions_names/fr.json.
 
-- zones.npz : les cases de la carte entre 1000 et 3000 m (altitude du
+- zones.npz : les cases de la carte entre 500 et 3000 m (altitude du
   modèle), leur zone et leur pas d'altitude, et le centre de chaque zone ; lu
   chaque matin par preparer.py. Avec aussi le numéro du massif français
-  (FR-xx) de chaque case et l'altitude du modèle en France et autour ;
+  (FR-xx) de chaque case et l'altitude du modèle dans les zones et autour ;
 - zones-appli.json.gz : noms et contours simplifiés, à copier dans l'appli
   (assets/neige/zones.json.gz). Les deux vont ensemble : mêmes identifiants.
 """
@@ -30,7 +30,7 @@ from rasterio.features import rasterize
 from rasterio.transform import from_bounds
 from scipy.ndimage import binary_dilation
 
-BAS, HAUT, PAS = 1000, 3000, 250
+BAS, HAUT, PAS = 500, 3000, 250
 # Écart toléré sur les contours, en mètres Mercator.
 PRECISION = 250
 
@@ -107,7 +107,7 @@ def main(constantes, dossier, noms, sortie):
         if nom.startswith("FR-"):
             massifs[carte == i + 1] = int(nom[3:])
     # La correction s'efface à 20 cases de la France au plus.
-    autour = binary_dilation(massifs > 0, iterations=20)
+    autour = binary_dilation(massifs > 0, iterations=20) | (carte > 0)
     cases = np.concatenate(cases)
     np.savez_compressed(
         Path(__file__).with_name("zones.npz"),
@@ -126,7 +126,7 @@ def main(constantes, dossier, noms, sortie):
         separators=(",", ":"),
     )
     Path(sortie).write_bytes(gzip.compress(donnees.encode(), 9, mtime=0))
-    print(len(gardees), "zones,", len(ids), "avec du terrain entre 1000 et 3000 m")
+    print(len(gardees), "zones,", len(ids), "avec du terrain entre 500 et 3000 m")
 
 
 if __name__ == "__main__":
