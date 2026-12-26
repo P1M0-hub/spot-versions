@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spot 3D, météo sur le relief</title>
+<!--MAPLIBRE_CSS-->
+<style>
+:root{--glass:rgba(10,37,64,.86);--ink:#fff;--soft:#b9d3ea;--sky:#8fd3ff;--pink:#ff5c8a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0a2540;color:var(--ink);font:15px/1.45 Roboto,system-ui,sans-serif}
+#map{position:absolute;inset:0}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:10px 0;font-size:14px}
+dt{color:var(--soft)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+fieldset{border:0;padding:0;margin:10px 0 6px;display:grid;gap:2px}
+label{display:flex;align-items:center;gap:8px;min-height:34px;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--pink)}
+.lg{height:8px;border-radius:4px;margin:2px 0 0}
+.lgv{display:flex;justify-content:space-between;font-size:11px;color:var(--soft)}
+form{display:flex;gap:6px;margin-top:8px}
+form input{flex:1;font:16px inherit;padding:6px 8px;border-radius:8px;border:0;background:#fff;color:#0a2540}
+button{font:inherit;border:0;border-radius:8px;background:var(--pink);color:#fff;padding:0 12px;min-height:38px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+.hint{font-size:12px;color:var(--soft);margin:8px 0 0}
+#err{color:#ffb3c6;font-size:13px}
+section{position:absolute;left:12px;right:12px;bottom:12px;background:var(--glass);border-radius:14px;padding:8px 12px 10px;backdrop-filter:blur(6px)}
+#bar{display:flex;align-items:center;gap:12px;margin-bottom:4px}
+/* chaque bouton couvre la moitié de la barre, date comprise ; largeur fixe pour que les flèches ne bougent pas */
+#date{position:absolute;left:0;right:0;margin:auto;max-width:520px;height:50px;bottom:calc(100% + 8px);box-shadow:0 2px 10px #0008;display:flex;background:rgba(0,0,0,.85);border:1.5px solid #FFD400;border-radius:10px;white-space:nowrap;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#date button{background:none;flex:1;padding:0 9px;display:flex;align-items:center;position:relative}#date button .arr{margin:0}#next{justify-content:flex-end}
+#date button::before{content:'';position:absolute;inset:-8px 0}#date button:active{background:#FFD40033}
+#dlab{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#when{font-size:20px;font-weight:700;color:#fff;padding:0 4px}
+#rtag{display:none;margin-left:6px;font-size:12px;font-weight:700;color:#0a2540;background:#4dd0e1;border-radius:6px;padding:1px 6px;vertical-align:middle}#rtag.on{display:inline}#rtag.est{background:#ffb74d}
+#situ{font-size:13px;line-height:1.45;color:#d6e6f5;margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid #ffffff22}#situ div+div{margin-top:3px}#situ b{color:#fff;font-weight:600}#situ .ko{color:#ffb3c6}#situ i{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 2px;vertical-align:middle}
+#srcrow{margin:2px 0 4px}#src{width:100%;font-size:15px;min-height:34px;background:#ffffff1f;color:#fff}#src option{color:#0a2540}#srcrow:has(#src:empty){display:none}
+#radius{min-height:34px;flex:none}
+#banner{position:absolute;left:12px;right:68px;top:64px;z-index:5;background:rgba(10,37,64,.94);border:1.5px solid #ffb3c6;border-radius:12px;padding:8px 12px;font-size:14px;line-height:1.35;box-shadow:0 2px 10px #0008}
+#banner.info{border-color:#8fd3ff}#bmsg div+div{margin-top:4px}#bretry{margin-top:6px;min-height:32px}
+#opts{border-top:1px solid #ffffff22;margin-top:4px;padding-top:2px}
+section.min #gram,section.min .cop,section.min #srcrow{display:none}
+#hourbar{display:none;align-items:center;gap:4px;margin:4px 0 2px}section.min #hourbar{display:flex}
+#hourbar button{background:none;width:44px;min-height:40px;padding:0}
+.arr{display:flex;align-items:center;justify-content:center;width:30px;height:30px;margin:auto;border:1.5px solid #FFD400;border-radius:50%}
+.arr svg{width:16px;height:16px;fill:none;stroke:#FFD400;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#layers{display:flex;flex-wrap:wrap;gap:0 12px;margin:0;flex:2}
+#layers label{min-height:30px;font-size:14px}
+.cop{flex:1;min-width:220px;min-height:30px;font-size:14px;white-space:nowrap}
+.row{display:flex;align-items:center;gap:6px 14px;margin:2px 0;flex-wrap:wrap}
+.row form{flex:1;margin:0;min-width:200px}
+.row form input{padding:4px 8px}.row button,.row select{min-height:32px}
+input[type=range]{flex:1;min-width:120px;accent-color:var(--pink)}
+#found{list-style:none;margin:0;padding:0}
+
+#found:empty,#err:empty{display:none}#err{margin:2px 0}
+#found button{background:#ffffff14;width:100%;text-align:left;margin:2px 0;font-size:14px}
+.place{display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.place .dot{width:22px;height:22px;border-radius:50%;background:#1565C0;border:4px solid #fff;box-shadow:0 2px 6px #0007}
+#play{width:44px;padding:0}
+#head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+#fold,.ghost{width:40px;min-height:36px;padding:0;background:#ffffff22;font-size:20px;line-height:1}
+#gfold{margin-left:auto}
+#lieu{flex:1;display:flex;align-items:center;gap:2px;min-width:60px;font-weight:700;font-size:16px}
+#pname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pclose{background:#ffffff22;width:32px;min-height:32px;padding:0;font-size:18px}
+body.spot #goto,body.spot #found,body.spot #pclose{display:none}
+#opts #lieu{font-size:16px}
+#bar{flex-wrap:nowrap}
+aside.min{width:auto;right:auto;padding:6px 8px 6px 14px}
+aside.min>*:not(#head):not(#big){display:none}
+aside.min h1{font-size:15px;font-weight:600;margin:8px 0 0}
+aside.min #big{gap:6px}aside.min #t{font-size:20px}aside.min #sky{display:none}
+.rad{justify-content:space-between}
+select{font:16px inherit;padding:6px 8px;border-radius:8px;border:0}
+#gram{display:block;width:100%;height:120px;cursor:ew-resize;touch-action:none}
+.pin{background:#fff;color:#0a2540;border-radius:10px;padding:3px 8px;font-weight:600;font-size:14px;box-shadow:0 2px 8px #0006;white-space:nowrap}
+.pin::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-bottom:0;border-top-color:#fff}
+#ibtn{position:absolute;right:12px;bottom:var(--foot,360px);width:30px;min-height:30px;border-radius:50%;padding:0;background:var(--glass);font-weight:700;font-style:italic;font-family:Georgia,serif}
+#credits{position:absolute;right:50px;bottom:var(--foot,360px);max-width:min(520px,calc(100% - 70px));background:var(--glass);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--soft);z-index:4;max-height:calc(100% - var(--foot,360px) - 24px);overflow:auto}
+#credits a{color:var(--sky)}
+#tilt{position:absolute;right:10px;top:12px;bottom:calc(var(--foot,360px) + 44px);max-height:300px;width:46px;display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--glass);border-radius:12px;padding:8px 0;font-size:11px;color:var(--soft)}
+#tilt input{writing-mode:vertical-lr;flex:1;min-width:0;width:30px;margin:0}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:var(--foot,360px)}
+summary{cursor:pointer;min-height:36px;display:flex;align-items:center;color:var(--sky);font-weight:600}
+#layers label{white-space:nowrap}
+@media(max-width:640px){#lieu{font-size:15px}#bar{gap:6px}#layers{display:grid;grid-template-columns:1fr 1fr;flex:1 1 100%}.cop{flex:1 1 100%}#gram{height:100px}#when{font-size:18px}#dlab{flex-direction:column}#when{line-height:1.2}#rtag{margin:1px 0 0;font-size:11px;line-height:1.3}}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<section id="foot">
+  <div id="date"><button id="prev" aria-label="Heure précédente"><span class="arr"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></span></button><button id="next" aria-label="Heure suivante"><span class="arr"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></span></button><div id="dlab"><span id="when">–</span><span id="rtag">radar</span></div></div>
+  <div id="bar"><div id="lieu"><span id="pname">…</span><button id="pclose" aria-label="Changer de lieu">×</button></div><select id="radius" aria-label="Rayon"><option value="10">10 km</option><option value="20">20 km</option></select><button id="gfold" class="ghost" aria-label="Réduire le météogramme" aria-expanded="true">–</button></div>
+  <div id="hourbar"><button id="hprev" aria-label="Reculer d'une heure"><span class="arr"><svg viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></span></button><input type="range" id="hour" min="0" max="0" value="0" aria-label="Heure affichée"><button id="hnext" aria-label="Avancer d'une heure"><span class="arr"><svg viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></span></button></div>
+  <div id="srcrow"><select id="src" aria-label="Source des prévisions"></select></div>
+  <canvas id="gram" aria-label="Météogramme 5 jours, touchez pour choisir l'heure"></canvas>
+  <div id="opts">
+    <div class="row">
+      <fieldset id="layers">
+        <label><input type="checkbox" id="L-temp"> Température</label>
+        <label><input type="checkbox" id="L-snow"> Neige au sol</label>
+        <label><input type="checkbox" id="L-cloud" checked> Nuages</label>
+        <label><input type="checkbox" id="L-rain" checked> Pluie et neige</label>
+        <label><input type="checkbox" id="L-wind"> Vent</label>
+      </fieldset>
+      <label class="cop">Transparence nuages <input type="range" id="cop" min="0" max="90" step="5" value="0"><span id="copv">0 %</span></label>
+    </div>
+    <div class="row" id="searchrow">
+      <form id="goto"><input id="q" aria-label="Lieu" placeholder="Lieu ou 45.045, 6.306" autocomplete="off"><button>Aller</button></form>
+    </div>
+    <ul id="found"></ul>
+  </div>
+  <p id="err"></p>
+</section>
+<div id="banner" hidden><div id="bmsg"></div><button id="bretry" hidden>Réessayer</button></div>
+<!--MAPLIBRE_JS-->
+<script>
+{
+const S = 220;
+let R, N, STEP, CELL, C;
+// rayon -> grille Open-Meteo (pas proche de la maille des modèles, 1,3 à 2 km) et taille des cellules de nuages
+function setRadius(km) {
+  R = km*1000; N = km <= 2 ? 5 : 9; STEP = 2*R/(N-1); CELL = R/8; C = (N*N-1)/2;
+}
+setRadius(10);
+// La carte 3D n'est chargée et montrée que dans un disque de 1,5 fois le rayon des données.
+const SHOW = 1.5;
+// vue de départ reprise de la capture de François (22/12) : vue rasante, plus près
+// MAX_PITCH : au-delà, la vue rasante brouille le dessin (relief et nuages) : on s'arrête juste avant.
+const ZOOM = {10: 12.3, 20: 11.3}, PITCH = 78, MAX_PITCH = 80;
+const LEVELS = [1000, 925, 850, 700, 600, 500, 400, 300];
+// Nuanciers de Spot (lib/src/weather_layers.dart, notes/nuanciers-valides.md)
+const PAL = {
+  temp: [[-20,'#4A148C'],[-10,'#283593'],[-5,'#1E88E5'],[0,'#4FC3F7'],[5,'#80CBC4'],[10,'#AED581'],[15,'#FFF176'],[20,'#FFB74D'],[25,'#F4511E'],[30,'#B71C1C']],
+  snowfall: [[0.2,'#D5E1F2'],[1,'#B4CCF0'],[2,'#93B2EF'],[4,'#8E97F0'],[6,'#7E7CE8'],[10,'#6E5FDC'],[20,'#5E43C8'],[40,'#4C2AAE'],[60,'#3A1590']],
+  rain: [[0.2,'#9E849A'],[1,'#2A00FA'],[2,'#2A933B'],[4,'#49FF36'],[6,'#FCFF2D'],[10,'#FACA1E'],[20,'#F87C00'],[40,'#F70C00'],[60,'#AC00DB']],
+  snow: [[1,'#CDFFCD'],[20,'#99F0B2'],[50,'#53BD9F'],[80,'#3296B4'],[120,'#0670B0'],[200,'#054F8C'],[300,'#610432'],[400,'#4D020F']],
+  wind: [[12,'#59CC00'],[24,'#90CC00'],[36,'#C7CC00'],[48,'#CC9A00'],[60,'#CC2C00'],[72,'#CC000C'],[84,'#CC0043'],[96,'#CC007A'],[108,'#CC00B1']],
+  cloud: ['#5882C1','#96A9C3','#ECF2FA']
+};
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+const lerp = (pal, v) => {
+  if (v <= pal[0][0]) return rgb(pal[0][1]);
+  for (let i = 1; i < pal.length; i++) if (v <= pal[i][0]) {
+    const [a,ca] = pal[i-1], [b,cb] = pal[i], f = (v-a)/(b-a), A = rgb(ca), B = rgb(cb);
+    return A.map((x,k) => Math.round(x + (B[k]-x)*f));
+  }
+  return rgb(pal[pal.length-1][1]);
+};
+const step = (pal, v) => { let c = null; for (const [s,h] of pal) if (v >= s) c = h; return c && rgb(c); };
+const css = c => `rgb(${c.join(',')})`;
+const $ = id => document.getElementById(id);
+
+const SKY = {0:'Ciel clair',1:'Peu nuageux',2:'Partiellement nuageux',3:'Couvert',45:'Brouillard',48:'Brouillard givrant',51:'Bruine',53:'Bruine',55:'Bruine forte',61:'Pluie faible',63:'Pluie',65:'Pluie forte',66:'Pluie verglaçante',67:'Pluie verglaçante',71:'Neige faible',73:'Neige',75:'Neige forte',77:'Grains de neige',80:'Averses',81:'Averses',82:'Fortes averses',85:'Averses de neige',86:'Fortes averses de neige',95:'Orage',96:'Orage et grêle',99:'Orage et grêle'};
+
+// Point de départ donné par Spot : window.SPOT_START dans l'appli Android,
+// ?lat=…&lon=…&nom=… dans Spot web ; sinon #lat,lon dans l'adresse.
+const START = window.SPOT_START || (() => {
+  const q = new URLSearchParams(location.search), lat = parseFloat(q.get('lat')), lon = parseFloat(q.get('lon'));
+  if (!isFinite(lat) || !isFinite(lon)) return null;
+  let sources = null; try { const b = q.get('sources'); if (b) sources = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b.replace(/-/g,'+').replace(/_/g,'/')), c => c.charCodeAt(0)))); } catch {}
+  return {lat, lon, name: q.get('nom') || undefined, models: q.get('modeles')?.split(',').filter(Boolean), source: q.get('source') || undefined, sources};
+})();
+let center = (() => {
+  if (START) return {lat:START.lat, lon:START.lon};
+  const m = location.hash.slice(1).split(',').map(Number);
+  return m.length === 2 && m.every(isFinite) ? {lat:m[0], lon:m[1]} : {lat:45.0450, lon:6.3060};
+})();
+// Modèles du météogramme de Spot (du plus précis au moins précis) : pour
+// chaque heure et chaque variable, la valeur du premier modèle qui la donne.
+// un modèle seul est complété par Open-Meteo auto ; une chaîne (Pimotatique)
+// finit déjà par un modèle qui couvre tout (ECMWF)
+const chain = ms => !ms?.length ? null : ms.length > 1 ? ms : [...new Set([...ms, 'best_match'])];
+let MODELS = chain(START?.models);
+// Profil vertical (nuages, température par altitude) : certains modèles ne
+// donnent pas les niveaux de pression (ICON-CH1, ICON-CH2 et ECMWF IFS 9 km,
+// soit toute la chaîne Pimotatique Suisse). Open-Meteo auto complète donc
+// toujours la chaîne pour cette requête.
+let PROF_MODELS = MODELS && [...new Set([...MODELS, 'best_match'])];
+function mergeModels(r, models = MODELS) {
+  const src = r.hourly, out = {time: src.time}, n = src.time.length;
+  const byLen = [...models].sort((a, b) => b.length - a.length), vars = new Set();
+  for (const k of Object.keys(src)) { if (k === 'time') continue; const m = byLen.find(m => k.endsWith('_' + m)); vars.add(m ? k.slice(0, -m.length - 1) : k); }
+  for (const v of vars) {
+    if (src[v]) { out[v] = src[v]; continue; }
+    const cols = models.map(m => src[v + '_' + m]).filter(Boolean);
+    out[v] = Array.from({length: n}, (_, i) => { for (const c of cols) if (c[i] != null) return c[i]; return null; });
+  }
+  return {...r, hourly: out};
+}
+let D = null, h = 0, cells = null, loadSeq = 0, radarHours = new Map(), SAT = null, satNote = '';
+
+// ---------- situation des sources (dans le « i ») ----------
+const situ = {};
+const hhmm = t => new Date(t).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
+const dayMonth = t => new Date(t).toLocaleDateString('fr-FR', {day: 'numeric', month: 'long'});
+function setSitu(k, html) { situ[k] = html; showSitu(); }
+function showSitu() {
+  if ($('situ')) $('situ').innerHTML = [['forecast', 'Prévision'], ['cloud', 'Nuages'], ['radar', 'Radar'], ['snow', 'Neige au sol']]
+    .filter(([k]) => situ[k]).map(([k, n]) => `<div><b>${n} :</b> ${situ[k]}</div>`).join('');
+}
+function forecastName() {
+  const o = (START?.sources || []).find(o => o.id === ($('src').value || START?.source));
+  const names = o?.names?.length ? o.names.join(' → ') : (MODELS ? MODELS.filter(m => m !== 'best_match').join(' → ') : 'meilleur modèle Open-Meteo');
+  return o ? `${o.name} (${names})` : names;
+}
+
+// ---------- messages (chargement, erreurs) ----------
+const notes = {};
+function status(kind, msg, opt = {}) {
+  if (msg) notes[kind] = {msg, ...opt}; else delete notes[kind];
+  const list = Object.values(notes), b = $('banner');
+  b.hidden = !list.length;
+  $('bmsg').innerHTML = list.map(n => `<div>${n.msg}</div>`).join('');
+  b.classList.toggle('info', list.every(n => n.info));
+  $('bretry').hidden = !list.some(n => n.retry);
+}
+// Explication lisible d'un échec de chargement des prévisions.
+function explain(e) {
+  const m = String(e?.message || e || '');
+  if (e?.name === 'TimeoutError' || /timeout|délai/i.test(m)) return 'Le service de prévisions (Open-Meteo) met trop de temps à répondre. Le réseau est peut-être lent : réessayez dans un moment.';
+  if (/minutely|one minute/i.test(m)) return 'Quota de prévisions autorisé à la minute dépassé. Veuillez patienter une minute, puis touchez Réessayer.';
+  if (/hourly/i.test(m)) return 'Quota de prévisions autorisé à l\'heure dépassé. Réessayez plus tard, ou depuis un autre réseau (Wi-Fi ou données mobiles).';
+  if (/limit|too many|429/i.test(m)) return 'Trop de demandes de prévisions aujourd\'hui depuis ce réseau : la limite gratuite d\'Open-Meteo est atteinte. Réessayez plus tard, ou depuis un autre réseau (Wi-Fi ou données mobiles).';
+  if (!navigator.onLine || /failed to fetch|networkerror|load failed|network/i.test(m)) return 'Pas de connexion : les prévisions n\'ont pas pu être chargées. Vérifiez le réseau, puis touchez Réessayer.';
+  return `Le service de prévisions (Open-Meteo) a refusé la demande (${m}). Réessayez dans quelques minutes.`;
+}
+
+// ---------- échanges avec Spot (enneigement satellite, radar) ----------
+// Android : canal SpotBridge ; Spot web : messages avec la page qui contient le cadre.
+const BRIDGE = window.SpotBridge ? m => SpotBridge.postMessage(m) : (START && window.parent !== window ? m => parent.postMessage({spot3d: m}, '*') : null);
+const pending = new Map(); let reqId = 0;
+window.spotReply = a => { const p = pending.get(a?.id); if (!p) return; pending.delete(a.id); a.err ? p.ko(new Error(a.err)) : p.ok(a.data); };
+addEventListener('message', e => { if (e.data?.spot3dReply) spotReply(e.data.spot3dReply); });
+const ask = (type, args, ms = 90000) => !BRIDGE ? Promise.reject(new Error('Spot absent')) : new Promise((ok, ko) => {
+  const id = ++reqId; pending.set(id, {ok, ko}); BRIDGE(JSON.stringify({id, type, ...args}));
+  setTimeout(() => { if (pending.delete(id)) ko(new Error('délai dépassé')); }, ms);
+});
+const on = {temp:false, cloud:true, rain:true, snow:false, wind:false};
+
+const geo = () => {
+  const kLat = 1/111320, kLon = 1/(111320*Math.cos(center.lat*Math.PI/180));
+  return {kLat, kLon, at:(dy,dx) => [center.lon + dx*kLon, center.lat + dy*kLat]};
+};
+const bboxCoords = () => { const g = geo(); return [g.at(R,-R), g.at(R,R), g.at(-R,R), g.at(-R,-R)]; };
+const circle = (k = 1) => { const g = geo(); const r = []; for (let a = 0; a <= 360; a += 4) r.push(g.at(k*R*Math.cos(a*Math.PI/180), k*R*Math.sin(a*Math.PI/180))); return r; };
+// emprise [ouest, sud, est, nord] du disque montré
+const showBounds = () => { const g = geo(), [w, n] = g.at(SHOW*R, -SHOW*R), [e, s] = g.at(-SHOW*R, SHOW*R); return [w, s, e, n]; };
+// masque : tout le globe sauf le disque montré
+const maskData = () => ({type:'Feature', geometry:{type:'Polygon', coordinates:[[[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]], circle(SHOW).reverse()]}});
+
+// ---------- soleil ----------
+// Position du soleil vue d'un lieu (Astronomical Almanac, formule courte,
+// précise à quelques centièmes de degré) : azimut depuis le nord vers l'est et
+// hauteur, en radians, sans la réfraction.
+function sunPos(t, lat, lon) {
+  const r = Math.PI/180, n = t/864e5 - 10957.5; // jours depuis le 1/1/2000 à 12 h UTC
+  const L = 280.460 + 0.9856474*n, g = (357.528 + 0.9856003*n)*r;
+  const l = (L + 1.915*Math.sin(g) + 0.020*Math.sin(2*g))*r, e = (23.439 - 4e-7*n)*r;
+  const ra = Math.atan2(Math.cos(e)*Math.sin(l), Math.cos(l)), dec = Math.asin(Math.sin(e)*Math.sin(l));
+  const H = (280.46062 + 360.98564737*n + lon)*r - ra, f = lat*r;
+  return {az: Math.atan2(-Math.cos(dec)*Math.sin(H), Math.sin(dec)*Math.cos(f) - Math.cos(dec)*Math.cos(H)*Math.sin(f)),
+    el: Math.asin(Math.sin(f)*Math.sin(dec) + Math.cos(f)*Math.cos(dec)*Math.cos(H))};
+}
+const SUN_MAX = 0.7;      // soleil caché dès 70 % de ciel couvert dans le cercle
+const SUN_SET = -0.0145;  // bord du disque à l'horizon, réfraction comprise (-0,83°)
+const SUN_PX = 15, SUN_HALO = 6; // rayon du disque à l'écran, étendue du halo
+const SUN_VS = `
+attribute vec2 a_c; uniform vec2 u_p, u_s; varying vec2 v_c;
+void main() { v_c = a_c; gl_Position = vec4(u_p + a_c*u_s, 0.99999, 1.0); }`;
+const SUN_FS = `
+precision highp float;
+uniform float u_low, u_dim; varying vec2 v_c; // u_low : 1 à l'horizon (orangé), 0 plus haut ; u_dim : voile nuageux (0 à 1)
+void main() {
+  float d = length(v_c)*${SUN_HALO}.0;
+  float disc = 1.0 - smoothstep(0.92, 1.06, d), halo = pow(max(0.0, 1.0 - d/${SUN_HALO}.0), 2.5)*0.75*(1.0 - 0.85*u_dim);
+  vec3 col = mix(mix(vec3(1.0, 0.86, 0.35), vec3(1.0, 0.55, 0.20), u_low), mix(vec3(1.0, 0.97, 0.80), vec3(1.0, 0.74, 0.36), u_low), disc);
+  col = mix(col, vec3(0.88, 0.89, 0.88), 0.6*u_dim);
+  float a = max(disc*(1.0 - 0.6*u_dim), halo);
+  gl_FragColor = vec4(col*a, a);
+}`;
+
+// Étoiles : semis fixe (décor, pas un vrai catalogue) sur le bas du ciel, seule partie que la caméra montre.
+const STARS = 5000;
+const STAR_VS = `
+attribute vec4 a_s; uniform mat4 u_m; uniform float u_k, u_px; varying float v_b; // direction (est, sud, haut), éclat
+void main() {
+  vec4 p = u_m*vec4(a_s.xy*u_k, a_s.z, 0.0);
+  gl_Position = vec4(p.xy, 0.99999*p.w, p.w); gl_PointSize = u_px*(2.6 + 3.4*a_s.w); v_b = 0.55 + 0.45*a_s.w;
+}`;
+const STAR_FS = `
+precision mediump float;
+uniform float u_a; varying float v_b;
+void main() {
+  float a = (1.0 - smoothstep(0.35, 1.0, length(gl_PointCoord*2.0 - 1.0)))*v_b*u_a;
+  gl_FragColor = vec4(vec3(0.94, 0.96, 1.0)*a, a);
+}`;
+// Part de nuit (0 à 1) selon la hauteur du soleil : de 3° au-dessus de l'horizon à 12° au-dessous.
+const nightOf = el => Math.max(0, Math.min(1, (0.052 - el)/0.262));
+
+// ---------- nuages et précipitations en 3D (couche WebGL) ----------
+const VS = `
+attribute vec3 a_pos; attribute vec4 a_p; // taille (m), teinte, opacité, graine
+uniform mat4 u_m; uniform float u_k, u_max, u_time, u_kind, u_ppm, u_ws;
+varying vec4 v_p;
+void main() {
+  vec3 p = a_pos;
+  if (u_kind > 0.5) {
+    // a_p.x = hauteur de chute (m), a_p.y = graine ; pluie rapide, neige lente
+    float sp = u_kind > 1.5 ? 200.0 : 700.0;
+    p.z -= mod(u_time*sp + a_p.y*a_p.x, a_p.x);
+    if (u_kind > 1.5) p.xy += vec2(sin(u_time*1.3 + a_p.y*40.0), cos(u_time + a_p.y*30.0))*30.0*u_ppm;
+  }
+  gl_Position = u_m*vec4(p.xy*u_ws, p.z, 1.0);
+  float size = u_kind > 1.5 ? 7.0 : (u_kind > 0.5 ? 18.0 : a_p.x*u_k/gl_Position.w);
+  gl_PointSize = clamp(size, 2.0, u_max);
+  v_p = a_p;
+}`;
+const FS = `
+precision highp float;
+uniform float u_kind, u_op; varying vec4 v_p;
+float hs(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f*f*(3.0 - 2.0*f);
+  return mix(mix(hs(i), hs(i + vec2(1,0)), f.x), mix(hs(i + vec2(0,1)), hs(i + vec2(1,1)), f.x), f.y); }
+void main() {
+  vec2 c = gl_PointCoord - 0.5;
+  if (u_kind > 1.5) { float d = length(c), a = smoothstep(0.5, 0.3, d); gl_FragColor = vec4(mix(vec3(0.35, 0.42, 0.55), vec3(1.0), smoothstep(0.45, 0.25, d))*a, a); return; }
+  if (u_kind > 0.5) {
+    // trait de pluie : cœur bleu clair, bord plus sombre pour ressortir sur la neige et le ciel
+    float x = abs(c.x), core = 1.0 - smoothstep(0.04, 0.08, x), edge = 1.0 - smoothstep(0.08, 0.13, x);
+    float a = edge*0.8*smoothstep(0.5, 0.3, abs(c.y));
+    gl_FragColor = vec4(mix(vec3(0.16, 0.30, 0.55), vec3(0.80, 0.90, 1.0), core)*a, a); return; }
+  float n = vn(gl_PointCoord*3.0 + v_p.w*17.0)*0.6 + vn(gl_PointCoord*7.0 + v_p.w*9.0)*0.4;
+  // graine ≥ 10 : bouffée de strate, aplatie en nappe
+  float fl = v_p.w >= 10.0 ? 2.8 : 1.0;
+  float a = smoothstep(1.0, 0.25, length(vec2(c.x, c.y*fl))*2.0 + (n - 0.5)*0.55)*v_p.z*u_op;
+  vec3 col = mix(vec3(0.56, 0.60, 0.67), vec3(1.0), clamp(v_p.y - c.y*0.6 + (n - 0.5)*0.2, 0.0, 1.0));
+  gl_FragColor = vec4(col*a, a);
+}`;
+const sky3d = {
+  id: 'sky3d', type: 'custom', renderingMode: '3d', clouds: [], drops: [], sun: null, stars: 0, any: false, op: 1, t0: performance.now(),
+  onAdd(m, gl) {
+    const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) console.log(gl.getShaderInfoLog(o)); return o; };
+    const pr = this.pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+    this.loc = {pos: gl.getAttribLocation(pr, 'a_pos'), p: gl.getAttribLocation(pr, 'a_p')};
+    this.u = Object.fromEntries(['u_m','u_k','u_max','u_time','u_kind','u_ppm','u_ws','u_op'].map(k => [k, gl.getUniformLocation(pr, k)]));
+    const sp = this.sp = gl.createProgram();
+    gl.attachShader(sp, sh(gl.VERTEX_SHADER, SUN_VS)); gl.attachShader(sp, sh(gl.FRAGMENT_SHADER, SUN_FS)); gl.linkProgram(sp);
+    this.sc = gl.getAttribLocation(sp, 'a_c');
+    this.su = Object.fromEntries(['u_p','u_s','u_low','u_dim'].map(k => [k, gl.getUniformLocation(sp, k)]));
+    this.sbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.sbuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    const st = this.st = gl.createProgram();
+    gl.attachShader(st, sh(gl.VERTEX_SHADER, STAR_VS)); gl.attachShader(st, sh(gl.FRAGMENT_SHADER, STAR_FS)); gl.linkProgram(st);
+    this.sts = gl.getAttribLocation(st, 'a_s');
+    this.stu = Object.fromEntries(['u_m','u_k','u_px','u_a'].map(k => [k, gl.getUniformLocation(st, k)]));
+    const a = new Float32Array(STARS*4);
+    for (let i = 0; i < STARS; i++) {
+      const az = rnd(i, 91)*2*Math.PI, el = -0.1 + rnd(i, 93)*0.8;
+      a.set([Math.cos(el)*Math.sin(az), -Math.cos(el)*Math.cos(az), Math.sin(el), rnd(i, 95)**4], i*4);
+    }
+    this.stbuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.stbuf); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW);
+    this.buf = gl.createBuffer(); this.max = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
+  },
+  // positions converties une fois en coordonnées Mercator : [mx, my, z, a, b, c, d]
+  set(clouds, drops) {
+    const g = geo(), mc = (x, y) => { const [lo, la] = g.at(y, x); const m = maplibregl.MercatorCoordinate.fromLngLat([lo, la]); return [m.x, m.y]; };
+    this.clouds = clouds.map(q => [...mc(q[0], q[1]), q[2], q[3], q[4], q[5], q[6]]);
+    this.drops = [1, 2].map(kind => { const l = drops.filter(d => d[3] === kind); const a = new Float32Array(l.length*7);
+      l.forEach((d, i) => a.set([...mc(d[0], d[1]), d[2], d[4], d[5], 0, 0], i*7)); return a; });
+    this.any = this.clouds.length || this.drops.some(a => a.length);
+    map.triggerRepaint();
+  },
+  // Soleil : direction exacte (point à l'infini). La caméra ne montre qu'une
+  // dizaine de degrés au-dessus de l'horizon : quand le soleil est plus haut,
+  // il reste dans son azimut, au bord haut du ciel visible.
+  drawSun(gl, M, k) {
+    const {az, el} = this.sun, w = gl.drawingBufferWidth, hh = gl.drawingBufferHeight, r = SUN_PX*devicePixelRatio;
+    const at = e => {
+      const x = Math.cos(e)*Math.sin(az)*k, y = -Math.cos(e)*Math.cos(az)*k, z = Math.sin(e), W = M[3]*x + M[7]*y + M[11]*z;
+      return W > 1e-9 ? [(M[0]*x + M[4]*y + M[8]*z)/W, (M[1]*x + M[5]*y + M[9]*z)/W] : null;
+    };
+    const top = 1 - 2*(r*1.6)/hh; let p = at(el);
+    if (!p || p[1] > top) {
+      // jusqu'à 11° sous l'horizon : vu de haut, le ciel visible au-dessus des crêtes y descend
+      let lo = -0.2, hi = el; const q = at(lo);
+      if (!q || q[1] > top) return; // vue trop plongeante : pas de ciel à l'écran
+      for (let i = 0; i < 24; i++) { const m = (lo + hi)/2, c = at(m); if (c && c[1] <= top) lo = m; else hi = m; }
+      p = at(lo);
+    }
+    gl.useProgram(this.sp);
+    gl.uniform2f(this.su.u_p, p[0], p[1]); gl.uniform2f(this.su.u_s, 2*r*SUN_HALO/w, 2*r*SUN_HALO/hh);
+    gl.uniform1f(this.su.u_low, Math.max(0, Math.min(1, 1 - el/0.2))); gl.uniform1f(this.su.u_dim, this.sun.dim);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.sbuf); gl.enableVertexAttribArray(this.sc);
+    gl.vertexAttribPointer(this.sc, 2, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.depthMask(true);
+  },
+  drawStars(gl, M, k) {
+    gl.useProgram(this.st);
+    gl.uniformMatrix4fv(this.stu.u_m, false, M); gl.uniform1f(this.stu.u_k, k);
+    gl.uniform1f(this.stu.u_px, devicePixelRatio); gl.uniform1f(this.stu.u_a, this.stars);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.stbuf); gl.enableVertexAttribArray(this.sts);
+    gl.vertexAttribPointer(this.sts, 4, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.POINTS, 0, STARS);
+    gl.depthMask(true);
+  },
+  render(gl, args) {
+    if (this.sun || this.stars) {
+      const M = args.modelViewProjectionMatrix, k = maplibregl.MercatorCoordinate.fromLngLat([center.lon, center.lat]).meterInMercatorCoordinateUnits()*512*2**map.getZoom();
+      if (this.stars) this.drawStars(gl, M, k);
+      if (this.sun) this.drawSun(gl, M, k);
+    }
+    if (!this.any) return;
+    // matrice monde (pixels Mercator à ce zoom, altitude en mètres) -> écran
+    const M = args.modelViewProjectionMatrix, ws = 512*2**map.getZoom();
+    const z0 = maplibregl.MercatorCoordinate.fromLngLat([center.lon, center.lat]), ppm = z0.meterInMercatorCoordinateUnits();
+    const W = (x, y, z) => M[3]*x*ws + M[7]*y*ws + M[11]*z + M[15];
+    // pixels par mètre au centre de l'écran, ramenés à la profondeur du centre
+    const mpp = 40075016.686*Math.cos(center.lat*Math.PI/180)/(512*2**map.getZoom());
+    const k = devicePixelRatio/mpp*W(z0.x, z0.y, D?.elev ?? 0);
+    gl.useProgram(this.pr);
+    gl.uniformMatrix4fv(this.u.u_m, false, M); gl.uniform1f(this.u.u_k, k); gl.uniform1f(this.u.u_max, this.max);
+    gl.uniform1f(this.u.u_ppm, ppm); gl.uniform1f(this.u.u_ws, ws); gl.uniform1f(this.u.u_op, this.op); gl.uniform1f(this.u.u_time, (performance.now() - this.t0)/1000);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.buf);
+    gl.enableVertexAttribArray(this.loc.pos); gl.enableVertexAttribArray(this.loc.p);
+    gl.vertexAttribPointer(this.loc.pos, 3, gl.FLOAT, false, 28, 0); gl.vertexAttribPointer(this.loc.p, 4, gl.FLOAT, false, 28, 12);
+    const draw = (a, kind) => {
+      if (!a.length) return;
+      gl.bufferData(gl.ARRAY_BUFFER, a, gl.DYNAMIC_DRAW); gl.uniform1f(this.u.u_kind, kind); gl.drawArrays(gl.POINTS, 0, a.length/7);
+    };
+    // nuages triés du plus loin au plus proche pour la transparence
+    const c = this.clouds.map(q => [W(q[0], q[1], q[2]), q]).sort((a, b) => b[0] - a[0]), ca = new Float32Array(c.length*7);
+    c.forEach((x, i) => ca.set(x[1], i*7));
+    draw(ca, 0);
+    // pluie (1) puis neige (2)
+    draw(this.drops[0], 1); draw(this.drops[1], 2);
+    gl.depthMask(true);
+    if (this.drops.some(a => a.length)) map.triggerRepaint();
+  }
+};
+
+// ---------- carte ----------
+const blank = document.createElement('canvas'); blank.width = blank.height = 4;
+const map = window.map = new maplibregl.Map({
+  container: 'map', center: [center.lon, center.lat], zoom: ZOOM[10] - (innerWidth > 640 ? 0 : 0.6), minZoom: 8, pitch: PITCH, bearing: 170, maxPitch: MAX_PITCH,
+  attributionControl: false,
+  style: {
+    version: 8,
+    sources: {},
+    layers: [],
+    sky: {'sky-color':'#6fa8dc','horizon-color':'#dfeaf4','fog-color':'#e6eef5','sky-horizon-blend':0.6,'horizon-fog-blend':0.3,'fog-ground-blend':0.97}
+  }
+});
+// angle de vue : curseur vertical, en haut vu de dessus, en bas vu de côté
+{
+  const w = document.createElement('div'), r = document.createElement('input');
+  w.id = 'tilt'; r.type = 'range'; r.min = 0; r.max = MAX_PITCH; r.step = 1; r.value = Math.round(map.getPitch());
+  r.setAttribute('aria-label', 'Angle de vue');
+  w.innerHTML = '<span>Dessus</span>'; w.append(r); w.insertAdjacentHTML('beforeend', '<span>Côté</span>');
+  r.addEventListener('input', () => map.jumpTo({center:[center.lon, center.lat], pitch:+r.value}));
+  map.on('pitch', () => { r.value = Math.round(map.getPitch()); });
+  document.body.append(w);
+}
+// sources et crédits repliés : ils s'ouvrent en touchant le « i »
+{
+  const b = document.createElement('button'), t = document.createElement('div');
+  b.id = 'ibtn'; b.textContent = 'i'; b.setAttribute('aria-label', 'Sources et crédits'); b.setAttribute('aria-expanded', 'false');
+  t.id = 'credits'; t.hidden = true;
+  t.innerHTML = '<div id="situ"></div>© <a target="_blank" rel="noopener" href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA), © <a target="_blank" rel="noopener" href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Relief : Terrain Tiles (AWS) · Météo : <a target="_blank" rel="noopener" href="https://open-meteo.com">Open-Meteo</a> · Position des nuages : contains modified <a target="_blank" rel="noopener" href="https://view.eumetsat.int">EUMETSAT</a> Meteosat data ' + new Date().getFullYear() + ' (CC BY 4.0)';
+  b.addEventListener('click', () => { t.hidden = !t.hidden; b.setAttribute('aria-expanded', !t.hidden); });
+  document.body.append(b, t); showSitu();
+}
+// Caméra en orbite autour du point central : on tourne, on monte, on descend,
+// on s'éloigne, mais on regarde toujours le centre.
+map.dragPan.disable(); map.keyboard.disable();
+map.dragRotate.disable(); map.touchPitch.disable();
+map.scrollZoom.enable({around:'center'});
+map.touchZoomRotate.enable({around:'center'}); map.touchZoomRotate.enableRotation();
+map.doubleClickZoom.disable();
+{
+  const el = map.getCanvasContainer(), pts = new Map();
+  let last = null, moved = 0;
+  el.addEventListener('pointerdown', e => { pts.set(e.pointerId, e); if (pts.size === 1) { last = e; moved = 0; } });
+  el.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, e);
+    if (pts.size !== 1 || !last) { last = null; moved = 99; return; } // deux doigts : pincer et tourner
+    const dx = e.clientX - last.clientX, dy = e.clientY - last.clientY; last = e;
+    moved += Math.abs(dx) + Math.abs(dy);
+    map.jumpTo({center:[center.lon, center.lat], bearing: map.getBearing() - dx*0.35, pitch: Math.max(0, Math.min(MAX_PITCH, map.getPitch() - dy*0.25))});
+  });
+  const up = e => { pts.delete(e.pointerId); if (!pts.size) last = null; };
+  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  window.orbitMoved = () => moved > 6;
+}
+// Toujours recentrer après un zoom (pincement) ou un bouton.
+map.on('moveend', () => {
+  const c = map.getCenter();
+  if (Math.abs(c.lng - center.lon) > 1e-6 || Math.abs(c.lat - center.lat) > 1e-6) map.jumpTo({center:[center.lon, center.lat]});
+});
+// Lieu central : point bleu et son nom ; la croix permet d'en choisir un autre.
+const pinEl = document.createElement('div'); pinEl.className = 'place';
+pinEl.innerHTML = '<div class="dot"></div>';
+const pin = new maplibregl.Marker({element:pinEl, anchor:'center'});
+const pname = $('pname'), pclose = $('pclose');
+let placeName = null;
+
+function arrowIcon() {
+  const c = document.createElement('canvas'), s = 64; c.width = c.height = s;
+  const x = c.getContext('2d'); x.fillStyle = '#fff';
+  x.beginPath(); x.moveTo(32,4); x.lineTo(52,30); x.lineTo(38,26); x.lineTo(38,60); x.lineTo(26,60); x.lineTo(26,26); x.lineTo(12,30); x.closePath(); x.fill();
+  return x.getImageData(0,0,s,s);
+}
+
+// Fond de carte et relief limités à l'emprise du disque : rien n'est demandé au-delà.
+const OTM = {type:'raster', tiles:['https://tile.opentopomap.org/{z}/{x}/{y}.png'], tileSize:256, maxzoom:17};
+const DEM = {type:'raster-dem', tiles:['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'], encoding:'terrarium', tileSize:256, maxzoom:14};
+function setBase() {
+  const bounds = showBounds(), before = map.getLayer('snow') ? 'snow' : undefined;
+  map.setTerrain(null);
+  for (const id of ['otm','temp','shade','mask']) if (map.getLayer(id)) map.removeLayer(id);
+  for (const id of ['otm','dem','dem2','mask']) if (map.getSource(id)) map.removeSource(id);
+  map.addSource('otm', {...OTM, bounds}); map.addSource('dem', {...DEM, bounds}); map.addSource('dem2', {...DEM, bounds});
+  map.addSource('mask', {type:'geojson', data:maskData()});
+  map.addLayer({id:'otm', type:'raster', source:'otm'}, before);
+  map.addLayer({id:'temp', type:'color-relief', source:'dem2', paint:{'color-relief-opacity':0.5, 'color-relief-color':['interpolate',['linear'],['elevation'],0,'#fff',5000,'#fff']}}, before);
+  map.addLayer({id:'shade', type:'hillshade', source:'dem2', paint:{'hillshade-exaggeration':0.45}}, before);
+  map.addLayer({id:'mask', type:'fill', source:'mask', paint:{'fill-color':'#0a2540'}}, before);
+  map.setTerrain({source:'dem', exaggeration:1});
+}
+
+map.on('load', () => {
+  setBase();
+  const co = bboxCoords();
+  for (const id of ['snow']) map.addSource('img-'+id, {type:'image', url:blank.toDataURL(), coordinates:co});
+  map.addLayer({id:'snow', type:'raster', source:'img-snow', paint:{'raster-opacity':0.8,'raster-fade-duration':0}});
+  map.addSource('ring', {type:'geojson', data:ringData()});
+  map.addLayer({id:'ring', type:'line', source:'ring', paint:{'line-color':'#ff5c8a','line-width':3,'line-dasharray':[2,1.5]}});
+  map.addLayer(sky3d);
+  map.addImage('arrow', arrowIcon(), {sdf:true});
+  map.addSource('arrows', {type:'geojson', data:{type:'FeatureCollection', features:[]}});
+  map.addLayer({id:'arrows', type:'symbol', source:'arrows', layout:{'icon-image':'arrow','icon-rotate':['get','rot'],'icon-size':['get','size'],
+    'icon-rotation-alignment':'map','icon-pitch-alignment':'map','icon-allow-overlap':true,'icon-ignore-placement':true},
+    paint:{'icon-color':['get','col'],'icon-halo-color':'#10202e','icon-halo-width':2}});
+  pin.setLngLat([center.lon, center.lat]).addTo(map);
+  load();
+});
+map.on('click', e => { if (window.orbitMoved()) return; center = {lat:e.lngLat.lat, lon:e.lngLat.lng}; relocate(); });
+map.on('idle', () => { if (D && !cells) buildCells(); });
+let tileErr = 0;
+map.on('error', e => { if (['otm','dem','dem2'].includes(e.sourceId) && ++tileErr >= 3) status('map', 'Le fond de carte ou le relief se charge mal (réseau lent ou coupé). Il se complétera quand la connexion reviendra.'); });
+map.on('sourcedata', e => { if (e.tile && ['otm','dem'].includes(e.sourceId) && e.isSourceLoaded && tileErr) { tileErr = 0; status('map', null); } });
+
+const ringData = () => ({type:'Feature', geometry:{type:'LineString', coordinates:circle()}});
+
+function relocate(zoom, name) {
+  placeName = name || null; pname.textContent = name || '…';
+  if (!name) reverseName(center);
+  try { history.replaceState(null, '', '#' + center.lat.toFixed(4) + ',' + center.lon.toFixed(4)); } catch {}
+  cells = null;
+  map.getSource('ring').setData(ringData());
+  setBase(); if (D) render();
+  snowKey = null; loadSnow();
+  pin.setLngLat([center.lon, center.lat]);
+  map.easeTo({center:[center.lon, center.lat], duration:900, ...(zoom ? {zoom} : {})});
+  load();
+}
+
+// Nom du lieu touché (OpenStreetMap), sinon ses coordonnées.
+async function reverseName(c) {
+  const fallback = `${c.lat.toFixed(3)}, ${c.lon.toFixed(3)}`;
+  try {
+    const j = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=14&accept-language=fr&lat=${c.lat.toFixed(5)}&lon=${c.lon.toFixed(5)}`).then(r => r.json());
+    const a = j.address || {}, n = j.name || a.village || a.town || a.city || a.hamlet || a.municipality;
+    if (c === center) { placeName = n || fallback; pname.textContent = placeName; }
+  } catch { if (c === center) pname.textContent = placeName = fallback; }
+}
+
+// ---------- données Open-Meteo ----------
+async function load() {
+  $('err').textContent = ''; const seq = ++loadSeq; radarHours = new Map(); SAT = null; satNote = 'image satellite : chargement…';
+  status('forecast', 'Chargement des prévisions…', {info: true});
+  setSitu('forecast', forecastName() + ' · chargement…');
+  const g = geo(), pts = [];
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const [lo,la] = g.at((i-(N-1)/2)*STEP, (j-(N-1)/2)*STEP); pts.push([la,lo]); }
+  const base = 'https://api.open-meteo.com/v1/forecast?timezone=auto&forecast_days=5';
+  const surf = 'temperature_2m,precipitation,snowfall,snow_depth,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,freezing_level_height,weather_code';
+  const lv = 'cape,' + LEVELS.flatMap(p => [`cloud_cover_${p}hPa`,`geopotential_height_${p}hPa`,`temperature_${p}hPa`]).join(',');
+  try {
+    const get = u => fetch(u, {signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined}).then(r => r.ok ? r.json() : r.json().then(j => { throw new Error(j.reason || r.status); }));
+    const md = MODELS ? '&models=' + MODELS.join(',') : '', mp = PROF_MODELS ? '&models=' + PROF_MODELS.join(',') : '';
+    let [grid, prof] = await Promise.all([
+      get(`${base}${md}&latitude=${pts.map(p => p[0].toFixed(5))}&longitude=${pts.map(p => p[1].toFixed(5))}&hourly=${surf}`),
+      get(`${base}${mp}&latitude=${center.lat.toFixed(5)}&longitude=${center.lon.toFixed(5)}&hourly=${lv}`)
+    ]);
+    if (MODELS) { grid = [].concat(grid).map(r => mergeModels(r)); prof = mergeModels(prof, PROF_MODELS); }
+    if (seq !== loadSeq) return;
+    D = {grid, prof, times: prof.hourly.time, off: prof.utc_offset_seconds, elev: prof.elevation, seq};
+    status('forecast', null);
+    setSitu('forecast', `${forecastName()} · Open-Meteo, chargée à ${hhmm(Date.now())}`);
+    const now = new Date(Date.now() + D.off*1000).toISOString().slice(0,13);
+    h = Math.max(0, D.times.findIndex(t => t.slice(0,13) === now));
+    D.now = h;
+    cells = null; if (map.loaded()) buildCells();
+    render();
+    loadRadar(pts, seq);
+    loadSatellite(seq);
+  } catch (e) { if (seq === loadSeq) { status('forecast', explain(e), {retry: true}); setSitu('forecast', `${forecastName()} · <span class="ko">indisponible</span>`); } }
+}
+$('bretry').addEventListener('click', () => load());
+// Source des prévisions (modes de Spot), visible avec le météogramme.
+{
+  const sel = $('src'), list = START?.sources || [];
+  for (const o of list) sel.add(new Option(o.name, o.id, false, o.id === START.source));
+  sel.addEventListener('change', () => {
+    const o = list.find(o => o.id === sel.value); if (!o) return;
+    MODELS = chain(o.models); PROF_MODELS = MODELS && [...new Set([...MODELS, 'best_match'])];
+    load();
+  });
+}
+
+// Radar (Spot) : mesuré sur les heures passées, puis prolongé d'1 h 30
+// (estimation), puis les modèles. Cumul par heure comme les modèles : l'heure
+// H couvre ]H-1h, H] ; la moyenne des images de 15 min (mm/h) donne les mm de
+// l'heure. Au moins 2 images dans l'heure, sinon la prévision reste.
+async function loadRadar(pts, seq) {
+  if (!BRIDGE) { setSitu('radar', 'seulement dans l\'appli Spot ; la prévision couvre toutes les heures'); return; }
+  setSitu('radar', 'chargement…');
+  try {
+    const frames = (await ask('radar', {points: pts}))?.frames || [];
+    if (!D || D.seq !== seq) return;
+    if (!frames.length) { setSitu('radar', '<span class="ko">pas de mesure récente ici</span> (hors de portée ou réseau) ; prévision partout'); status('radar', 'Radar : pas de mesure récente ici (hors de portée des radars ou réseau). Les heures passées restent celles de la prévision.', {info: true}); setTimeout(() => status('radar', null), 8000); return; }
+    D.times.forEach((t, k) => {
+      const end = Date.parse(t + ':00Z') - D.off*1000, start = end - 3600e3;
+      const fs = frames.filter(f => { const x = Date.parse(f.t); return x > start && x <= end; });
+      if (fs.length < 2) return;
+      let used = false;
+      D.grid.forEach((g, i) => { const vs = fs.map(f => f.v[i]).filter(v => v != null); if (vs.length >= 2) { g.hourly.precipitation[k] = vs.reduce((a, b) => a + b, 0)/vs.length; used = true; } });
+      if (used) radarHours.set(k, fs.some(f => f.e) ? 'est' : 'mes');
+    });
+    const mes = frames.filter(f => !f.e), est = frames.filter(f => f.e);
+    setSitu('radar', `<i style="background:#4dd0e1"></i>EUMETNET OPERA, mesuré jusqu'à ${hhmm(mes.at(-1).t)}` +
+      (est.length ? `, <i style="background:#ffb74d"></i>prolongé (estimation) jusqu'à ${hhmm(est.at(-1).t)}` : ', pas de prolongement (mouvement non mesurable)') + ' ; ensuite la prévision');
+    render();
+  } catch (e) {
+    if (D?.seq === seq) { setSitu('radar', '<span class="ko">indisponible</span> (' + e.message + ') ; prévision partout'); status('radar', 'Radar indisponible pour le moment (' + e.message + ') : les heures passées restent celles de la prévision.', {info: true}); setTimeout(() => status('radar', null), 8000); }
+  }
+}
+
+// ---------- enneigement satellite Copernicus (Spot), en blanc ----------
+// Falaises : sur ce relief (maille d'environ 25 m), une paroi de 70° ne
+// dépasse guère 50 à 60° ; au-delà de CLIFF on laisse la couleur du rocher.
+const CLIFF = 55;
+let snowKey = null;
+const tileX = (lon, z) => (lon + 180)/360*2**z;
+const tileY = (lat, z) => { const r = lat*Math.PI/180; return (1 - Math.log(Math.tan(r) + 1/Math.cos(r))/Math.PI)/2*2**z; };
+const lonOf = (x, z) => x/2**z*360 - 180;
+const latOf = (y, z) => Math.atan(Math.sinh(Math.PI*(1 - 2*y/2**z)))*180/Math.PI;
+const demTile = (z, x, y) => new Promise((ok, ko) => {
+  const im = new Image(); im.crossOrigin = 'anonymous';
+  im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.drawImage(im, 0, 0);
+    const d = g.getImageData(0, 0, 256, 256).data, e = new Float32Array(65536); for (let k = 0; k < 65536; k++) e[k] = d[k*4]*256 + d[k*4+1] + d[k*4+2]/256 - 32768; ok(e); };
+  im.onerror = ko; im.src = DEM.tiles[0].replace('{z}', z).replace('{x}', x).replace('{y}', y);
+});
+async function loadSnow() {
+  const src = map.getSource('img-snow');
+  if (!src) return;
+  if (!on.snow) { setSitu('snow', 'non affichée (cocher « Neige au sol »)'); return; }
+  if (!BRIDGE) { setSitu('snow', 'Copernicus, seulement dans l\'appli Spot'); status('snow', 'Enneigement satellite : disponible seulement depuis Spot.', {info: true}); return; }
+  const [w, s, e, n] = showBounds();
+  let z = 12; while (z > 10 && Math.floor(tileX(e, z)) - Math.floor(tileX(w, z)) + 1 > 6) z--;
+  const x0 = Math.floor(tileX(w, z)), x1 = Math.floor(tileX(e, z)), y0 = Math.floor(tileY(n, z)), y1 = Math.floor(tileY(s, z));
+  const key = [z, x0, x1, y0, y1].join('/'); if (key === snowKey) return; snowKey = key;
+  const cv = document.createElement('canvas'); cv.width = (x1-x0+1)*256; cv.height = (y1-y0+1)*256;
+  const g = cv.getContext('2d'), gg = geo(), Rmax = SHOW*R, c0 = {...center};
+  const co = [[lonOf(x0, z), latOf(y0, z)], [lonOf(x1+1, z), latOf(y0, z)], [lonOf(x1+1, z), latOf(y1+1, z)], [lonOf(x0, z), latOf(y1+1, z)]];
+  src.updateImage({url: blank.toDataURL(), coordinates: co});
+  const mpp = 40075016.686*Math.cos(c0.lat*Math.PI/180)/(256*2**z), jobs = [];
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) jobs.push([x, y]);
+  let next = 0, done = 0, failed = 0, newest = null, lastErr = '';
+  const total = jobs.length;
+  setSitu('snow', 'Copernicus Sentinel-2 · chargement…');
+  status('snow', `Enneigement satellite : chargement (0 / ${total})… La première fois, une zone prend 10 à 30 secondes.`, {info: true});
+  const paint = (x, y, px, dem) => {
+    const bytes = Uint8Array.from(atob(px), ch => ch.charCodeAt(0)), img = g.createImageData(256, 256), d = img.data;
+    for (let py = 0; py < 256; py++) {
+      const lat = latOf(y + (py + .5)/256, z), dy = (lat - c0.lat)/gg.kLat;
+      for (let qx = 0; qx < 256; qx++) {
+        const k = py*256 + qx;
+        if (((bytes[k >> 2] >> ((k & 3)*2)) & 3) !== 1) continue; // 1 = neige
+        const dx = (lonOf(x + (qx + .5)/256, z) - c0.lon)/gg.kLon;
+        if (dx*dx + dy*dy > Rmax*Rmax) continue;
+        if (dem) {
+          const ex = dem[py*256 + Math.min(255, qx+1)] - dem[py*256 + Math.max(0, qx-1)];
+          const ey = dem[Math.min(255, py+1)*256 + qx] - dem[Math.max(0, py-1)*256 + qx];
+          if (Math.atan(Math.hypot(ex, ey)/(2*mpp))*180/Math.PI > CLIFF) continue; // falaise : rocher
+        }
+        d[k*4] = d[k*4+1] = d[k*4+2] = 255; d[k*4+3] = 240;
+      }
+    }
+    g.putImageData(img, (x-x0)*256, (y-y0)*256);
+  };
+  // Tuiles gardées par Spot depuis plus de 24 h : à actualiser d'office (plus de
+  // 4 jours) ou après une question, posée une fois pour toute la zone.
+  const dems = new Map(), stale = [];
+  const dem = (x, y) => { const k = x + '/' + y; if (!dems.has(k)) dems.set(k, demTile(z, x, y).catch(() => null)); return dems.get(k); };
+  const worker = async () => {
+    while (next < jobs.length) {
+      const [x, y] = jobs[next++];
+      try {
+        const [r, d] = await Promise.all([ask('snow', {z, x, y}), dem(x, y)]);
+        if (key !== snowKey) return;
+        if (r?.next) stale.push({x, y, next: r.next, checked: r.checked});
+        if (r?.px) { paint(x, y, r.px, d); if (r.newest && (!newest || r.newest > newest)) newest = r.newest; }
+      } catch (err) { failed++; lastErr = err.message; }
+      if (key !== snowKey) return;
+      done++;
+      src.updateImage({url: cv.toDataURL(), coordinates: co});
+      if (done < total) status('snow', `Enneigement satellite : chargement (${done} / ${total})…`, {info: true});
+    }
+  };
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  if (key !== snowKey) return;
+  const old = stale.filter(t => t.next === 'ask');
+  let todo = stale.filter(t => t.next === 'update');
+  if (old.length) {
+    status('snow', null);
+    const yes = await ask('snowAsk', {checked: Math.min(...old.map(t => t.checked))}, 86400000).catch(() => false);
+    if (key !== snowKey) return;
+    if (yes) todo = stale;
+  }
+  if (todo.length) {
+    // La carte gardée reste affichée pendant la mise à jour, et sans réseau.
+    const n = todo.length, wait = i => status('snow', `Enneigement satellite : mise à jour (${i} / ${n})…`, {info: true});
+    let i = 0, ok = 0, missed = 0; wait(0);
+    const updater = async () => {
+      while (i < n) {
+        const {x, y} = todo[i++];
+        try {
+          const [r, d] = await Promise.all([ask('snow', {z, x, y, update: true}), dem(x, y)]);
+          if (key !== snowKey) return;
+          if (r?.px) { paint(x, y, r.px, d); if (r.newest && (!newest || r.newest > newest)) newest = r.newest; src.updateImage({url: cv.toDataURL(), coordinates: co}); }
+        } catch (err) { missed++; }
+        if (key !== snowKey) return;
+        wait(++ok);
+      }
+    };
+    await Promise.all([updater(), updater(), updater(), updater()]);
+    if (key !== snowKey) return;
+    if (missed) { setSitu('snow', 'Copernicus Sentinel-2' + (newest ? ', image du ' + dayMonth(newest) : '') + ' · <span class="ko">mise à jour impossible</span>, carte gardée'); status('snow', 'Enneigement satellite : mise à jour impossible, la carte gardée reste affichée.', {info: true}); setTimeout(() => notes.snow?.info && status('snow', null), 6000); return; }
+  }
+  if (failed === total) { snowKey = null; setSitu('snow', 'Copernicus · <span class="ko">indisponible</span> (' + (lastErr || 'réseau') + ')'); status('snow', `Enneigement satellite indisponible (${lastErr || 'réseau'}). Décochez puis recochez « Neige au sol » pour réessayer.`); }
+  else { setSitu('snow', 'Copernicus Sentinel-2' + (newest ? ', image du ' + dayMonth(newest) : '') + ' ; pentes > 55° en rocher'); const when = newest ? ` (image du ${new Date(newest).toLocaleDateString('fr-FR', {day:'numeric', month:'long'})})` : ''; status('snow', `Enneigement satellite Copernicus${when} : neige en blanc.`, {info: true}); setTimeout(() => notes.snow?.info && status('snow', null), 6000); }
+}
+
+// ---------- position des nuages : image Meteosat (EUMETSAT) ----------
+// Image « type de nuage » de Meteosat 3e génération (maille d'environ 1,1 ×
+// 1,6 km sur les Alpes, toutes les 10 min, sans clé). Elle n'existe que de jour
+// et ne sert que pour l'heure actuelle ; sinon, la grille de prévision place
+// les nuages. Les hauteurs viennent toujours de la prévision.
+const SAT_WMS = 'https://view.eumetsat.int/geoserver/mtg_fd/rgb_cloudtype/ows?service=WMS&version=1.3.0';
+const SAT_SUN = 0.17; // sinus de la hauteur du soleil : environ 10°
+const SAT_AGE = 3600e3; // image plus vieille : ignorée
+// Probabilité de nuage selon la couleur (r, g, b de 0 à 1) et le soleil :
+// régression réglée sur 15 journées du masque VIIRS (NOAA) et 22 journées du
+// masque Meteosat, réparties sur l'année 2026.
+const SAT_W = [-3.42, 9.323, 4.718, -0.227, -5.701, -1.913, -0.398, -8.053, 1.216, -11.269, 21.353, 2.976, -6.608, 5.865, 5.166];
+function cloudProb(r, g, b, sun) {
+  const v = [r, g, b, sun]; let t = SAT_W[0], n = 1;
+  for (let i = 0; i < 4; i++) t += SAT_W[n++]*v[i];
+  for (let i = 0; i < 4; i++) for (let j = i; j < 4; j++) t += SAT_W[n++]*v[i]*v[j];
+  return 1/(1 + Math.exp(-t));
+}
+const sunSin = (t, lat, lon) => Math.sin(sunPos(t, lat, lon).el);
+// Meteosat est au-dessus de 0° N, 0° E : il voit un nuage de hauteur z décalé
+// de z × k à l'opposé du satellite (vers le nord sur les Alpes). Renvoie le
+// décalage en mètres par mètre de hauteur [est, nord], ou null hors de vue.
+function parallax(lat, lon) {
+  const r = Math.PI/180, a = lat*r, o = lon*r, cg = Math.cos(a)*Math.cos(o), sg = Math.sqrt(1 - cg*cg);
+  if (cg < 0.35) return null;
+  const k = sg/(cg - 6378/42164);
+  return sg < 1e-6 ? [0, 0] : [k*Math.sin(o)/sg, k*Math.sin(a)*Math.cos(o)/sg];
+}
+async function loadSatellite(seq) {
+  const c = {...center}, stop = why => { if (seq === loadSeq) { satNote = why; render(); } };
+  const par = parallax(c.lat, c.lon);
+  if (!par) return stop('lieu hors de vue du satellite');
+  if (sunSin(Date.now(), c.lat, c.lon) < SAT_SUN) return stop('pas d\'image satellite la nuit ni quand le soleil est bas');
+  try {
+    const get = async u => { const r = await fetch(u, {signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined}); if (!r.ok) throw new Error(r.status); return r; };
+    // le serveur remplace sans le dire une heure absente par la plus proche : on lit d'abord l'heure de la dernière image
+    const cap = await (await get(SAT_WMS + '&request=GetCapabilities')).text();
+    const iso = /<Dimension name="time" default="([^"]+)"/.exec(cap)?.[1], t = Date.parse(iso);
+    if (!(Date.now() - t < SAT_AGE)) return stop('image satellite trop ancienne');
+    const sun = sunSin(t, c.lat, c.lon);
+    if (sun < SAT_SUN) return stop('pas d\'image satellite la nuit ni quand le soleil est bas');
+    // marge pour retrouver les nuages élevés, vus décalés (jusqu'à 12 km de haut)
+    const kLat = 1/111320, kLon = 1/(111320*Math.cos(c.lat*Math.PI/180)), M = R + 12000*Math.hypot(...par) + 2000, W = Math.round(2*M/600);
+    const box = [c.lat - M*kLat, c.lon - M*kLon, c.lat + M*kLat, c.lon + M*kLon].map(v => v.toFixed(5));
+    const blob = await (await get(`${SAT_WMS}&request=GetMap&layers=rgb_cloudtype&styles=&crs=EPSG:4326&bbox=${box}&width=${W}&height=${W}&format=image/png&time=${iso}`)).blob();
+    if (!blob.type.startsWith('image/')) throw new Error('réponse inattendue');
+    const im = await createImageBitmap(blob), cv = document.createElement('canvas'); cv.width = cv.height = W;
+    const x = cv.getContext('2d'); x.drawImage(im, 0, 0);
+    const d = x.getImageData(0, 0, W, W).data, p = new Float32Array(W*W); let cloudy = 0, red = 0;
+    for (let i = 0; i < W*W; i++) {
+      const r = d[i*4]/255;
+      p[i] = d[i*4+3] ? cloudProb(r, d[i*4+1]/255, d[i*4+2]/255, sun) : NaN;
+      if (p[i] >= 0.5) { cloudy++; red += r; }
+    }
+    if (seq !== loadSeq) return;
+    // le rouge de cette image (1,38 µm) ne montre que les nuages élevés
+    SAT = {t, W, M, p, par, high: cloudy > 0 && red/cloudy > 0.3};
+    satNote = ''; render();
+  } catch (e) { stop('<span class="ko">image satellite indisponible</span>'); }
+}
+// Nuage vu par le satellite au point (x, y) en mètres, à la hauteur z ?
+// true, false, ou null si l'image ne le dit pas.
+function seen(x, y, z) {
+  const S = SAT, i = Math.floor((x + z*S.par[0] + S.M)/(2*S.M)*S.W), j = Math.floor((S.M - y - z*S.par[1])/(2*S.M)*S.W);
+  const p = i >= 0 && j >= 0 && i < S.W && j < S.W ? S.p[j*S.W + i] : NaN;
+  return isNaN(p) ? null : p >= 0.5;
+}
+
+// cellules de 250 m pour les nuages, posées à l'altitude du relief
+function buildCells() {
+  const g = geo(), feats = [], half = CELL/2; let miss = 0;
+  for (let y = -R + half; y < R; y += CELL) for (let x = -R + half; x < R; x += CELL) {
+    if (Math.hypot(x,y) > R) continue;
+    const e = map.queryTerrainElevation(g.at(y,x));
+    if (e == null) { miss++; continue; }
+    feats.push({x, y, e, n: feats.length});
+  }
+  if (miss > feats.length/3) return;
+  cells = feats;
+  render();
+}
+
+// ---------- nuages stylisés ----------
+// Tirage pseudo-aléatoire stable : une cellule garde la même forme d'une heure à l'autre.
+const rnd = (a, b) => { const t = Math.sin(a*127.1 + b*311.7)*43758.5453; return t - Math.floor(t); };
+function disc(cx, cy, rad, sides = 14) {
+  const g = geo(), ring = [];
+  for (let i = 0; i <= sides; i++) { const a = i/sides*2*Math.PI; ring.push(g.at(cy + rad*Math.sin(a), cx + rad*Math.cos(a))); }
+  return {type:'Polygon', coordinates:[ring]};
+}
+// Nuages bas, moyens et hauts de la grille de prévision (limites d'Open-Meteo).
+const BANDS = [['cloud_cover_low', 0, 3000], ['cloud_cover_mid', 3000, 8000], ['cloud_cover_high', 8000, 1e5]];
+const bandOf = z => z < 3000 ? 0 : z < 8000 ? 1 : 2;
+// Hauteur : profil vertical de la prévision, au centre. Les niveaux nuageux
+// consécutifs forment des couches. Une couche épaisse dans un air instable
+// (décroissance de plus de 6 °C/km ou CAPE > 150 J/kg) est cumuliforme : des
+// nuages bourgeonnants en dôme. Sinon elle est stratiforme : une ou plusieurs
+// nappes fines. Chaque nuage est fait de « bouffées » floues (particules),
+// plus claires en haut, grises à la base.
+// Position : grille de 81 points (nuages bas, moyens, hauts) et, pour l'heure
+// actuelle de jour, image satellite. Là où le satellite voit le ciel clair, pas
+// de nuage ; là où il voit un nuage, la couche la plus probable selon la grille
+// est couverte, et les autres couches gardent la couverture de la grille (dont
+// les nuages bas cachés sous un voile).
+function clouds(pts) {
+  const out = {parts:[], label:'', base:null, sat:false, guess:false};
+  if (!cells) return out;
+  const ground = Math.min(...cells.map(c => c.e)), useSat = !!SAT && h === D.now;
+  const half = (k, up) => up ? (k < pts.length-1 ? (pts[k+1][0] - pts[k][0])/2 : 400) : (k ? (pts[k][0] - pts[k-1][0])/2 : 150);
+  const cape = D.prof.hourly.cape?.[h] ?? 0, layers = [];
+  for (let k = 0; k < pts.length; k++) {
+    if ((pts[k][2] ?? 0) < 15 || pts[k][0] < ground - 300) continue;
+    const last = layers[layers.length-1];
+    if (last && last.k1 === k-1) { last.k1 = k; last.cov = Math.max(last.cov, pts[k][2]); }
+    else layers.push({k0:k, k1:k, cov:pts[k][2]});
+  }
+  const grid = BANDS.map(([v]) => D.grid.some(g => g.hourly[v]?.[h] != null) ? sampler(g => (g.hourly[v]?.[h] ?? 0)/100) : null);
+  const list = [];
+  const add = (zb, zt, cov, conv, band) => {
+    const H = zt - zb; if (H <= 0) return;
+    const n = conv ? 1 : Math.max(1, Math.min(4, Math.round(H/1200)));
+    list.push({zb, zt, cov, conv, H, sheets: Array.from({length: n}, (_, i) => { const z = zb + H*(i + 0.5)/n; return {z, band: band ?? bandOf(z)}; })});
+  };
+  for (const L of layers) {
+    const zb = Math.max(ground, pts[L.k0][0] - half(L.k0, false)*0.6), zt = pts[L.k1][0] + half(L.k1, true)*0.6;
+    const lapse = L.k1 > L.k0 ? (pts[L.k0][1] - pts[L.k1][1])/(pts[L.k1][0] - pts[L.k0][0])*1000 : 0;
+    add(zb, zt, L.cov/100, window.forceConv || (zt - zb > 1200 && (lapse > 6 || cape > 150)));
+  }
+  // Nuages présents autour mais absents du profil central : à la hauteur du
+  // niveau le plus nuageux de leur étage, sinon à une hauteur habituelle.
+  const USUAL = [ground + 900, 4500, 9000];
+  const extra = b => {
+    const [, lo, hi] = BANDS[b], c = pts.filter(p => p[0] >= Math.max(lo, ground) && p[0] < hi && p[2] > 0).sort((a, b) => b[2] - a[2])[0];
+    const z = c ? c[0] : USUAL[b]; if (!c) out.guess = true;
+    add(Math.max(ground, z - 200), z + 200, 0, false, b);
+  };
+  grid.forEach((f, b) => {
+    if (f && !list.some(L => L.sheets.some(s => s.band === b)) && cells.some(c => f(c.x/R, c.y/R) >= 0.3)) extra(b);
+  });
+  if (!list.length && useSat && cells.filter(c => seen(c.x, c.y, SAT.high ? USUAL[2] : USUAL[0])).length > cells.length*0.1) extra(SAT.high ? 2 : 0);
+  if (!list.length) { out.label = 'Pas de nuages'; out.sat = useSat; return out; }
+  list.sort((a, b) => a.zb - b.zb);
+  // couverture locale (0 à 1) d'une nappe s de la couche L au point (x, y)
+  const fromGrid = (L, s, x, y) => grid[s.band] ? grid[s.band](x/R, y/R) : L.cov;
+  // couche la plus probable à cet endroit
+  const best = (x, y) => {
+    let top = list[0], v = -1;
+    for (const L of list) { const g = Math.max(...L.sheets.map(s => fromGrid(L, s, x, y))); if (g > v + 1e-6 || (Math.abs(g - v) <= 1e-6 && L.cov > top.cov)) { v = g; top = L; } }
+    return top;
+  };
+  const cover = (L, s, x, y) => {
+    const g = fromGrid(L, s, x, y);
+    if (!useSat) return g;
+    const c = seen(x, y, s.z);
+    if (c == null) return g;
+    if (!c) return 0;
+    return best(x, y) === L ? 1 : g;
+  };
+  out.sat = useSat;
+  const names = [], P = out.parts;
+  const puff = (x, y, z, size, shade, alpha, seed) => P.push([x, y, z, size, shade, alpha, seed]);
+  list.forEach((L, li) => {
+    const {zb, zt, H} = L, before = P.length;
+    if (L.conv) {
+      const s0 = L.sheets[0], mean = cells.reduce((t, c) => t + cover(L, s0, c.x, c.y), 0)/cells.length;
+      const rad = Math.max(250, Math.min(R*0.3, H*0.4)), n = Math.round(mean*R*R/(rad*rad)*0.8 + 0.3);
+      for (let i = 0, made = 0; made < n && i < n*20; i++) {
+        const a = rnd(i, li+21)*2*Math.PI, d = Math.sqrt(rnd(i, li+23))*(R - rad*0.5);
+        const cx = d*Math.cos(a), cy = d*Math.sin(a), s = 0.75 + rnd(i, li+25)*0.5, tall = H*(0.55 + rnd(i, li+27)*0.45);
+        if (rnd(i, li+29) >= cover(L, s0, cx, cy)) continue;
+        made++;
+        // dôme : bouffées dans une demi-ellipsoïde, base plate, sommet bourgeonnant
+        const m = Math.round(70 + s*50);
+        for (let j = 0; j < m; j++) {
+          const u = rnd(i*997+j, li+41), v = rnd(i*997+j, li+43), w = rnd(i*997+j, li+45);
+          const yn = Math.pow(u, 0.75), rr = rad*s*Math.sqrt(1 - yn*yn*0.85)*Math.sqrt(v), th = w*2*Math.PI;
+          const sz = rad*s*(0.5 + rnd(i*997+j, li+47)*0.45)*(1 - yn*0.45);
+          puff(cx + rr*Math.cos(th), cy + rr*Math.sin(th), zb + 60 + yn*tall, sz, 0.35 + yn*0.65, 0.55, rnd(j, i));
+        }
+        for (let j = 0; j < 14; j++) { // base plate et grise
+          const th = j/14*2*Math.PI, rr = rad*s*0.55;
+          puff(cx + rr*Math.cos(th), cy + rr*Math.sin(th), zb + 40, rad*s*0.55, 0.15, 0.5, rnd(j, i+7));
+        }
+      }
+    } else {
+      // nappes : une tous les 1 200 m environ, bouffées larges et aplaties en
+      // couche ; plus serrées avec le satellite, pour garder les trouées
+      L.sheets.forEach((s, sh) => {
+        const m = useSat ? 14 : 9, sp = R/m;
+        for (let iy = -m; iy <= m; iy++) for (let ix = -m; ix <= m; ix++) {
+          const k = (iy+m)*31 + ix+m;
+          const x = ix*sp + (rnd(k, li+51)-0.5)*sp, y = iy*sp + (rnd(k, li+53)-0.5)*sp;
+          if (Math.hypot(x, y) > R) continue;
+          const cov = cover(L, s, x, y);
+          if (rnd(k, li*5+sh+1) >= cov*1.05) continue;
+          const th = 120 + cov*200;
+          for (let q = 0; q < 2; q++)
+            puff(x + (rnd(k+q, 61)-0.5)*sp*0.5, y + (rnd(k+q, 63)-0.5)*sp*0.5, s.z + (rnd(k+q, sh+13)-0.5)*th, sp*1.9, s.z < 3500 ? 0.6 : 0.85, 0.4 + cov*0.25, 10 + rnd(k, q));
+        }
+      });
+    }
+    if (P.length === before) return;
+    if (out.base == null) out.base = zb;
+    names.push((L.conv ? 'cumulus ' : 'strates ') + `${Math.round(zb/100)*100}–${Math.round(zt/100)*100} m`);
+  });
+  out.label = names.length ? 'Nuages : ' + names.join(' · ') : 'Pas de nuages';
+  return out;
+}
+// Part du ciel couverte dans le cercle (0 à 1), pour l'heure affichée : vue du
+// satellite à l'heure actuelle, sinon moyenne de la grille de prévision.
+function skyCover() {
+  if (SAT && h === D.now && cells) {
+    const s = cells.map(c => seen(c.x, c.y, SAT.high ? 9000 : 2500)).filter(v => v != null);
+    if (s.length) return s.filter(Boolean).length/s.length;
+  }
+  const m = (N-1)/2, v = D.grid.filter((_, k) => Math.hypot(Math.floor(k/N)-m, k%N-m) <= m).map(g => g.hourly.cloud_cover?.[h]).filter(x => x != null);
+  return v.length ? v.reduce((a, b) => a + b, 0)/v.length/100 : 1;
+}
+// Soleil à montrer pour l'heure affichée, de plus en plus voilé (dim) quand la
+// couverture monte vers SUN_MAX, ou null (nuit, ciel couvert).
+function sunFor(p, cover) {
+  return p.el > SUN_SET && cover < SUN_MAX ? {...p, dim: cover/SUN_MAX} : null;
+}
+// Ligne « Nuages » de la situation des sources, pour l'heure affichée.
+function cloudSitu(cl) {
+  const height = 'hauteur : prévision' + (cl.guess ? ' (en partie estimée)' : '');
+  if (cl.sat) return `<i style="background:#fff"></i>position : EUMETSAT Meteosat, image de ${hhmm(SAT.t)} ; ${height}`;
+  return `position : grille de la prévision ; ${height}` + (h === D.now ? (satNote ? ' · ' + satNote : '') : ' · satellite pour l\'heure actuelle seulement');
+}
+
+// Pluie (traits) ou neige (flocons) qui tombe de la base des nuages jusqu'au sol,
+// d'autant plus dense que les précipitations sont fortes.
+function fallingPrecip(base) {
+  if (!cells || !on.rain) return [];
+  const mm = sampler(g => g.hourly.precipitation[h] ?? 0), sn = sampler(share), out = [];
+  const max = Math.max(...D.grid.map(g => g.hourly.precipitation[h] ?? 0));
+  if (max < 0.2) return out;
+  const n = Math.min(4500, Math.round(700 + max*450)), top0 = base ?? 2500;
+  const elevAt = (x, y) => { let best = cells[0], d = Infinity; for (const c of cells) { const q = (c.x-x)**2 + (c.y-y)**2; if (q < d) { d = q; best = c; } } return best.e; };
+  for (let i = 0; i < n*3 && out.length < n; i++) {
+    const a = rnd(i, 71)*2*Math.PI, d = Math.sqrt(rnd(i, 73))*R, x = d*Math.cos(a), y = d*Math.sin(a);
+    const v = mm(x/R, y/R); if (v < 0.2 || rnd(i, 75) > v/max) continue;
+    const e = elevAt(x, y), top = Math.max(top0, e + 300), snow = rnd(i, 77) < sn(x/R, y/R);
+    out.push([x, y, top, snow ? 2 : 1, top - e, rnd(i, 79)]);
+  }
+  return out;
+}
+
+// profil vertical au centre : altitude -> température, recalé sur la température à 2 m
+function profile() {
+  const H = D.prof.hourly, pts = LEVELS.map(p => [H[`geopotential_height_${p}hPa`][h], H[`temperature_${p}hPa`][h], H[`cloud_cover_${p}hPa`][h], p]).filter(p => p[0] != null && p[1] != null);
+  // sans niveaux de pression : pas de nuages, température à -6,5 °C/km
+  const at = pts.length < 2 ? z => -0.0065*z : z => {
+    if (z <= pts[0][0]) return pts[0][1] + (pts[1][1]-pts[0][1])/(pts[1][0]-pts[0][0])*(z-pts[0][0]);
+    for (let i = 1; i < pts.length; i++) if (z <= pts[i][0]) { const f = (z-pts[i-1][0])/(pts[i][0]-pts[i-1][0]); return pts[i-1][1] + (pts[i][1]-pts[i-1][1])*f; }
+    return pts[pts.length-1][1];
+  };
+  const c = D.grid[C], t2 = c.hourly.temperature_2m[h], shift = t2 - at(c.elevation);
+  return {pts, T: z => at(z) + shift};
+}
+
+const val = (k, i = C) => D.grid[i].hourly[k][h] ?? 0;
+function field(fn, draw) {
+  const cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const x = cv.getContext('2d'), img = x.createImageData(S,S), v = D.grid.map(fn);
+  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) {
+    const dx = px/(S-1)*2 - 1, dy = 1 - py/(S-1)*2;
+    if (dx*dx + dy*dy > 1) continue;
+    const u = (dx+1)*(N-1)/2, w = (dy+1)*(N-1)/2, j = Math.min(N-2, Math.floor(u)), i = Math.min(N-2, Math.floor(w)), fu = u-j, fw = w-i;
+    const q = (a,b) => v[a*N+b];
+    const val = (q(i,j)*(1-fu) + q(i,j+1)*fu)*(1-fw) + (q(i+1,j)*(1-fu) + q(i+1,j+1)*fu)*fw;
+    const c = draw(val, px, py); if (!c) continue;
+    const o = (py*S+px)*4; img.data[o] = c[0]; img.data[o+1] = c[1]; img.data[o+2] = c[2]; img.data[o+3] = c[3] ?? 255;
+  }
+  x.putImageData(img,0,0); return cv.toDataURL();
+}
+
+const share = g => { const p = g.hourly.precipitation[h] ?? 0, sf = g.hourly.snowfall[h] ?? 0; return p > 0 && sf > 0 ? Math.min(1, sf*0.7/p) : 0; };
+function sampler(fn) {
+  const v = D.grid.map(fn);
+  return (dx, dy) => {
+    const u = (dx+1)*(N-1)/2, w = (dy+1)*(N-1)/2, j = Math.min(N-2, Math.floor(u)), i = Math.min(N-2, Math.floor(w)), fu = u-j, fw = w-i, q = (a,b) => v[a*N+b];
+    return (q(i,j)*(1-fu) + q(i,j+1)*fu)*(1-fw) + (q(i+1,j)*(1-fu) + q(i+1,j+1)*fu)*fw;
+  };
+}
+function render() {
+  if (!D || !map.getLayer('temp')) return;
+  const co = bboxCoords(), P = profile();
+  // température : couleur par altitude
+  const stops = []; for (let z = 0; z <= 5000; z += 100) stops.push(z, css(lerp(PAL.temp, P.T(z))));
+  map.setPaintProperty('temp', 'color-relief-color', ['interpolate',['linear'],['elevation'], ...stops]);
+  let z0 = null; for (let z = 0; z <= 6000; z += 10) if (P.T(z) <= 0) { z0 = z; break; }
+  // neige au sol (cm)
+  // neige au sol : enneigement satellite (loadSnow), plus la prévision
+  // précipitations (mm/h) : nuancier pluie, ou nuancier neige quand plus de
+  // la moitié tombe en neige, puis flocons et gouttes par-dessus (comme Spot)
+
+  // vent : teinte + flèches
+  const gg = geo(), arrows = [];
+  D.grid.forEach((g, k) => {
+    const m = (N-1)/2, i = Math.floor(k/N)-m, j = k%N-m; if (Math.hypot(i,j) > m*1.15) return;
+    const s = g.hourly.wind_speed_10m[h] ?? 0, d = g.hourly.wind_direction_10m[h] ?? 0;
+    arrows.push({type:'Feature', properties:{rot:d+180, size:(N > 5 ? 0.55 : 0.7) + Math.min(s,80)/80*(N > 5 ? 0.7 : 1.0), col:css(step(PAL.wind, s) || [225,232,240])}, geometry:{type:'Point', coordinates:gg.at(i*STEP, j*STEP)}});
+  });
+  map.getSource('arrows').setData({type:'FeatureCollection', features:arrows});
+  // nuages en volume, niveau par niveau (altitude réelle des niveaux de pression)
+  const pts = P.pts;
+  const cl = clouds(pts);
+  sky3d.set(on.cloud ? cl.parts : [], fallingPrecip(cl.base));
+  const cc = skyCover(), sp = sunPos(Date.parse(D.times[h] + ':00Z') - D.off*1000, center.lat, center.lon), night = nightOf(sp.el);
+  sky3d.sun = sunFor(sp, cc);
+  // étoiles : seulement la nuit bien avancée et, comme le soleil, sous 70 % de couverture
+  sky3d.stars = Math.max(0, 2*night - 1)*Math.max(0, 1 - cc/SUN_MAX); map.triggerRepaint();
+  if (cells) setSitu('cloud', on.cloud ? cloudSitu(cl) : 'non affichés');
+  // ciel bleu lumineux quand c'est dégagé, gris et plus sombre quand c'est couvert ; bleu nuit après le crépuscule
+  const mid = (a,b,t) => a.map((x,i) => x + (b[i]-x)*t);
+  const mix = (a,b,na,nb) => css(mid(mid(rgb(a),rgb(b),cc), mid(rgb(na),rgb(nb),cc), night).map(Math.round));
+  map.setSky({'sky-color':mix('#5a9fe2','#78818a','#081230','#14181f'),'horizon-color':mix('#e4f0fa','#adb4ba','#22335f','#282d35'),'fog-color':mix('#e9f1f8','#bcc2c7','#1f2d52','#282d35'),'sky-horizon-blend':0.6,'horizon-fog-blend':0.3,'fog-ground-blend':0.97});
+  for (const k in on) for (const id of k === 'wind' ? ['arrows'] : k === 'cloud' || k === 'rain' ? [] : [k]) map.setLayoutProperty(id, 'visibility', on[k] ? 'visible' : 'none');
+  const t2 = val('temperature_2m');
+  if (!placeName) pname.textContent = `${Math.round(D.elev)} m · ${t2.toFixed(0)} °C`;
+  const d = new Date(D.times[h] + ':00Z');
+  const narrow = innerWidth < 640;
+  const w = d.toLocaleDateString('fr-FR', narrow ? {weekday:'short', day:'numeric', month:'short', timeZone:'UTC'} : {weekday:'long', day:'numeric', month:'long', timeZone:'UTC'}) + ' · ' + D.times[h].slice(11,13) + ':00';
+  $('when').textContent = w[0].toUpperCase() + w.slice(1);
+  const rk = radarHours.get(h), tag = $('rtag');
+  tag.className = rk ? 'on ' + rk : ''; tag.textContent = rk === 'est' ? 'radar estimé' : 'radar mesuré';
+  const hr = $('hour'); hr.max = D.times.length - 1; hr.value = h;
+  legend(); gram();
+}
+
+function legend() {
+  return; // pas d'échelle de couleur (demande de François)
+  const bar = (title, pal, unit, stepped) => {
+    const n = pal.length, g = stepped ? pal.map(([,c],i) => `${c} ${i/n*100}% ${(i+1)/n*100}%`).join(',') : pal.map(([,c],i) => `${c} ${i/(n-1)*100}%`).join(',');
+    return `<div><div class="lgv"><span>${title}</span><span>${unit}</span></div><div class="lg" style="background:linear-gradient(90deg,${g})"></div><div class="lgv">${pal.filter((_,i) => i % 2 === 0 || i === n-1).map(p => `<span>${p[0]}</span>`).join('')}</div></div>`;
+  };
+  $('legend').innerHTML = [on.temp && bar('Température', PAL.temp, '°C'), on.snow && bar('Neige au sol', PAL.snow, 'cm', 1), on.wind && bar('Vent (flèches)', PAL.wind, 'km/h', 1)].filter(Boolean).join('');
+}
+
+// ---------- météogramme 5 jours (point central) ----------
+const cv = $('gram');
+function gram() {
+  const W = cv.clientWidth, Hh = cv.clientHeight, r = devicePixelRatio || 1;
+  if (cv.width !== W*r) { cv.width = W*r; cv.height = Hh*r; }
+  const x = cv.getContext('2d'); x.setTransform(r,0,0,r,0,0); x.clearRect(0,0,W,Hh);
+  const c = D.grid[C].hourly, n = D.times.length, X = i => (i+0.5)/n*W, bw = W/n + 0.5;
+  // nuages : 3 bandes
+  ['cloud_cover_high','cloud_cover_mid','cloud_cover_low'].forEach((k, b) => {
+    const col = rgb(PAL.cloud[2-b]);
+    for (let i = 0; i < n; i++) { x.fillStyle = `rgba(${col},${(c[k][i] ?? 0)/100})`; x.fillRect(X(i)-bw/2, 14 + b*8, bw, 8); }
+  });
+  // température + pluie
+  const top = 44, bot = Hh - 20, ts = c.temperature_2m, lo = Math.min(...ts) - 1, hi = Math.max(...ts) + 1, Y = t => bot - (t-lo)/(hi-lo)*(bot-top);
+  for (let i = 0; i < n; i++) { const p = c.precipitation[i] ?? 0, col = step(PAL.rain, p); if (!col) continue; x.fillStyle = css(col); const hh = Math.min(1, p/6)*(bot-top); x.fillRect(X(i)-bw/2, bot-hh, bw, hh); }
+  // radar : bande sous les nuages, bleu clair = mesuré, orange = estimé
+  for (const [i, k] of radarHours) { x.fillStyle = k === 'est' ? '#ffb74d' : '#4dd0e1'; x.fillRect(X(i)-bw/2, 39, bw, 4); }
+  if (lo < 0 && hi > 0) { x.strokeStyle = '#8fd3ff88'; x.setLineDash([3,3]); x.beginPath(); x.moveTo(0,Y(0)); x.lineTo(W,Y(0)); x.stroke(); x.setLineDash([]); }
+  x.lineWidth = 2; x.strokeStyle = '#ff6b6b'; x.beginPath(); ts.forEach((t,i) => i ? x.lineTo(X(i),Y(t)) : x.moveTo(X(i),Y(t))); x.stroke();
+  // vent, flèches toutes les 3 h
+  for (let i = 1; i < n; i += 3) {
+    const s = c.wind_speed_10m[i] ?? 0, a = ((c.wind_direction_10m[i] ?? 0) + 180)*Math.PI/180;
+    x.save(); x.translate(X(i), Hh - 9); x.rotate(a); x.fillStyle = css(step(PAL.wind, s) || [200,210,220]);
+    x.beginPath(); x.moveTo(0,-6); x.lineTo(4,4); x.lineTo(0,2); x.lineTo(-4,4); x.closePath(); x.fill(); x.restore();
+  }
+  // jours
+  x.fillStyle = '#b9d3ea'; x.font = '12px Roboto, sans-serif';
+  D.times.forEach((t,i) => { if (t.endsWith('T00:00')) { x.fillRect(X(i)-0.5, 0, 1, Hh); } if (t.endsWith('T12:00')) { x.fillText(new Date(t + ':00Z').toLocaleDateString('fr-FR', {weekday:'short', day:'numeric', timeZone:'UTC'}), X(i)-20, 10); } });
+  x.fillText(`${Math.round(hi-1)}°`, 2, top + 4); x.fillText(`${Math.round(lo+1)}°`, 2, bot);
+  // curseur
+  x.fillStyle = '#ff5c8a'; x.fillRect(X(h)-1.5, 0, 3, Hh);
+}
+const pick = e => { if (!D) return; const b = cv.getBoundingClientRect(); h = Math.max(0, Math.min(D.times.length-1, Math.floor((e.clientX-b.left)/b.width*D.times.length))); render(); };
+cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pick(e); });
+cv.addEventListener('pointermove', e => { if (cv.hasPointerCapture(e.pointerId)) pick(e); });
+addEventListener('resize', () => D && gram());
+addEventListener('keydown', e => { if (!D || e.target.tagName === 'INPUT') return; if (e.key === 'ArrowRight') { h = Math.min(D.times.length-1, h+1); render(); } if (e.key === 'ArrowLeft') { h = Math.max(0, h-1); render(); } });
+const fold = (el, btn, label) => btn.addEventListener('click', () => {
+  const m = el.classList.toggle('min'); btn.textContent = m ? '+' : '–'; btn.setAttribute('aria-expanded', !m); btn.setAttribute('aria-label', (m ? 'Ouvrir ' : 'Réduire ') + label);
+  try { localStorage.setItem('fold-'+el.id+'2', m ? '1' : ''); } catch {}
+  document.body.style.setProperty('--foot', footH() + 'px');
+  if (!m && el.id === 'foot' && D) gram();
+});
+fold($('foot'), $('gfold'), 'le météogramme');
+// hauteur réservée en bas : le cadre et la date posée au-dessus
+function footH() { return $('foot').offsetHeight + $('date').offsetHeight + 28; }
+$('hour').addEventListener('input', e => { if (!D) return; h = +e.target.value; render(); });
+// déplié au départ ; replié, il ne reste que la date, les couches et le curseur du temps
+let folded = false; try { folded = !!localStorage.getItem('fold-foot2'); } catch {}
+if (folded) $('gfold').click();
+// le point central reste au milieu de la partie visible de la carte, au-dessus des réglages
+new ResizeObserver(() => {
+  const f = footH();
+  document.body.style.setProperty('--foot', f + 'px');
+  map.easeTo({padding:{top:10, bottom:f, left:0, right:0}, center:[center.lon, center.lat], duration:0});
+}).observe($('foot'));
+$('radius').addEventListener('change', e => {
+  setRadius(+e.target.value);
+  relocate(ZOOM[e.target.value] - (innerWidth > 640 ? 0 : 0.6), placeName);
+});
+for (const k in on) $('L-'+k).addEventListener('change', e => {
+  on[k] = e.target.checked;
+  // température et neige au sol : une seule échelle de couleur à la fois
+  const other = {temp:'snow', snow:'temp'}[k];
+  if (other && on[k]) { on[other] = false; $('L-'+other).checked = false; }
+  if (k === 'snow') { if (on.snow) loadSnow(); else { snowKey = null; status('snow', null); setSitu('snow', 'non affichée (cocher « Neige au sol »)'); } }
+  render();
+});
+// recherche : coordonnées, ou nom de lieu (géocodage Open-Meteo)
+$('goto').addEventListener('submit', async e => {
+  e.preventDefault(); const q = $('q').value.trim(), m = q.split(/[ ,;]+/).map(Number);
+  $('found').innerHTML = ''; $('err').textContent = '';
+  if (m.length === 2 && m.every(isFinite)) { center = {lat:m[0], lon:m[1]}; relocate(); return; }
+  if (q.length < 2) return;
+  try {
+    const j = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=fr&name=${encodeURIComponent(q)}`).then(r => r.json());
+    const res = j.results || [];
+    if (!res.length) { $('err').textContent = 'Aucun lieu trouvé.'; return; }
+    for (const p of res) {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.textContent = [p.name, p.admin1, p.country].filter(Boolean).join(', ') + (p.elevation != null ? ` · ${Math.round(p.elevation)} m` : '');
+      b.addEventListener('click', () => { $('found').innerHTML = ''; $('q').value = ''; center = {lat:p.latitude, lon:p.longitude}; relocate(undefined, p.name); });
+      li.append(b); $('found').append(li);
+    }
+  } catch { $('err').textContent = 'Recherche impossible : vérifiez le réseau.'; }
+});
+// croix du lieu : ouvre les réglages sur la recherche
+pclose.addEventListener('click', e => {
+  e.stopPropagation();
+  if ($('foot').classList.contains('min')) $('gfold').click();
+  $('q').focus(); $('err').textContent = 'Cherchez un lieu, ou touchez la carte à l\'endroit voulu.';
+});
+const stepHour = d => { if (!D) return; h = Math.max(0, Math.min(D.times.length-1, h + d)); render(); };
+$('prev').addEventListener('click', () => stepHour(-1)); $('next').addEventListener('click', () => stepHour(1));
+$('hprev').addEventListener('click', () => stepHour(-1)); $('hnext').addEventListener('click', () => stepHour(1));
+// transparence des nuages
+$('cop').addEventListener('input', e => { sky3d.op = 1 - e.target.value/100; $('copv').textContent = e.target.value + ' %'; map.triggerRepaint(); });
+if (START) document.body.classList.add('spot');
+if (START?.name) { placeName = START.name; pname.textContent = START.name; } else reverseName(center);
+}
+</script>
+</body>
+</html>
