@@ -6,13 +6,19 @@ Résultat : <dossier>/alpes.bin.gz, une ligne JSON puis trois plans d'octets
 - hauteur de neige en cm, octet de poids fort ;
 - octet de poids faible ;
 - 1 en Suisse et au Liechtenstein, 0 ailleurs.
+
+La ligne JSON donne aussi, pour chaque zone de bulletin d'avalanche, la hauteur
+moyenne entre 2000 et 2500 m (« zones », en cm). Près des stations du SLF
+(CC BY 4.0), elle est corrigée par leurs mesures.
 """
 
 import gzip
 import json
+import math
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -22,7 +28,13 @@ import numpy as np
 
 STAC = "https://data.geo.admin.ch/api/stac/v1/search"
 COLLECTION = "ch.meteoschweiz.ogd-forecasting-icon-ch1"
+STATIONS = "https://measurement-api.slf.ch/public/api/imis"
 ICI = Path(__file__).parent
+
+# Correction par les stations : portée en cases (environ 1 km) et poids du
+# modèle seul, qui efface la correction loin des stations.
+PORTEE = 12
+POIDS_MODELE = 0.5
 
 
 def lire_url(url, corps=None):
@@ -35,8 +47,9 @@ def lire_url(url, corps=None):
         try:
             with urllib.request.urlopen(demande, timeout=60) as r:
                 return r.read()
-        except OSError:
-            if essai == 3:
+        except OSError as e:
+            refuse = isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 429
+            if refuse or essai == 3:
                 raise
             time.sleep(5 * 2**essai)
 
@@ -77,7 +90,62 @@ def hauteur_de_neige(grib):
         eccodes.codes_release(m)
 
 
-def composer(metres, grille, valable, calcul, reglages):
+def lire_stations(maintenant):
+    """Stations du SLF au-dessus de 1800 m : (latitude, longitude, cm).
+
+    Liste vide si le SLF ne répond pas : la carte part alors sans correction.
+    """
+    try:
+        mesures = json.loads(lire_url(f"{STATIONS}/daily-snow?period_in_days=7"))
+        stations = json.loads(lire_url(f"{STATIONS}/stations"))
+        limite = (maintenant - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        hauteurs = {
+            m["station_code"]: m["HS"]
+            for m in sorted(mesures, key=lambda m: m["measure_date"])
+            if m["HS"] is not None and m["measure_date"] >= limite
+        }
+        return [
+            (s["lat"], s["lon"], hauteurs[s["code"]])
+            for s in stations
+            if s["type"] == "SNOW_FLAT"
+            and s["elevation"] >= 1800
+            and s["code"] in hauteurs
+        ]
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print("Stations du SLF indisponibles :", e)
+        return []
+
+
+def moyennes_par_zone(cm, zones, etendue, stations):
+    """Hauteur moyenne (cm) de chaque zone, corrigée par les stations."""
+    h, l = cm.shape
+    x0, y0, x1, y1 = etendue
+    xs, ys, ecarts = [], [], []
+    for lat, lon, mesure in stations:
+        x = (6378137 * math.radians(lon) - x0) / (x1 - x0) * l
+        nord = 6378137 * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+        y = (y1 - nord) / (y1 - y0) * h
+        if not (0 <= x < l and 0 <= y < h):
+            continue
+        modele = float(cm[int(y), int(x)])
+        if modele < 10:
+            continue
+        xs.append(x)
+        ys.append(y)
+        ecarts.append(math.log(min(3, max(1 / 3, mesure / modele))))
+    xs, ys, ecarts = np.array(xs), np.array(ys), np.array(ecarts)
+    plat, debut, out = cm.ravel(), zones["debut"], {}
+    for i, nom in enumerate(zones["ids"]):
+        moyenne = plat[zones["cases"][debut[i] : debut[i + 1]]].mean()
+        if len(xs):
+            cx, cy = zones["centres"][i]
+            poids = np.exp(-((xs - cx) ** 2 + (ys - cy) ** 2) / (2 * PORTEE**2))
+            moyenne *= math.exp((poids * ecarts).sum() / (poids.sum() + POIDS_MODELE))
+        out[str(nom)] = round(float(moyenne))
+    return out
+
+
+def composer(metres, grille, zones, stations, valable, calcul, reglages):
     if len(metres) != int(grille["points"]):
         raise SystemExit("La grille d'ICON-CH1 a changé : refaire grille.npz")
     cm = metres[grille["index"]] * 100
@@ -93,6 +161,8 @@ def composer(metres, grille, valable, calcul, reglages):
         "valable": valable.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "calcul": calcul.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "MétéoSuisse, ICON-CH1-EPS (CC BY 4.0)",
+        "zones": moyennes_par_zone(cm, zones, grille["etendue"], stations),
+        "stations": len(stations),
         **reglages,
     }
     corps = b"".join(
@@ -107,11 +177,14 @@ def composer(metres, grille, valable, calcul, reglages):
 
 
 def main(dossier):
-    url, calcul, valable = chercher(datetime.now(timezone.utc))
+    maintenant = datetime.now(timezone.utc)
+    url, calcul, valable = chercher(maintenant)
     print("Fichier :", re.sub(r"\?.*", "", url))
     entete, donnees = composer(
         hauteur_de_neige(lire_url(url)),
         np.load(ICI / "grille.npz"),
+        np.load(ICI / "zones.npz"),
+        lire_stations(maintenant),
         valable,
         calcul,
         json.loads((ICI / "reglages.json").read_text()),
@@ -119,6 +192,8 @@ def main(dossier):
     sortie = Path(dossier)
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / "alpes.bin.gz").write_bytes(donnees)
+    zones = entete.pop("zones")
+    print(len(zones), "zones, de", min(zones.values()), "à", max(zones.values()), "cm")
     print(json.dumps(entete, ensure_ascii=False), len(donnees), "octets")
 
 
