@@ -7,9 +7,9 @@ Résultat : <dossier>/alpes.bin.gz, une ligne JSON puis trois plans d'octets
 - octet de poids faible ;
 - 1 en Suisse et au Liechtenstein, 0 ailleurs.
 
-La ligne JSON donne aussi, pour chaque zone de bulletin d'avalanche, la hauteur
-moyenne (cm) de 1000 à 2000 m et de 2000 à 3000 m (« tranches ») et l'indice de
-skiabilité de 0 à 5 (« skiabilite », voir SKIABILITE). Près des stations du SLF
+La ligne JSON donne aussi la skiabilité de chaque zone de bulletin d'avalanche :
+hauteur moyenne (cm) et indice de 0 à 5 par tranche d'altitude (« skiabilite »,
+voir SKIABILITE). L'appli en fait la moyenne. Près des stations du SLF
 (CC BY 4.0), la hauteur est corrigée par leurs mesures.
 
 En France, le modèle met souvent beaucoup trop peu de neige : la carte et les
@@ -43,7 +43,6 @@ ICI = Path(__file__).parent
 # (voir zones.npz) : une zone surtout basse et une zone surtout haute restent
 # comparables.
 BAS, HAUT, PAS = 500, 3000, 250
-TRANCHES = [(1000, 2000), (2000, 3000)]
 # Moins de 12 cases (environ 12 km²) : la moyenne ne veut rien dire ; et un pas
 # d'altitude compte à partir de 3 cases.
 CASES_MIN, CASES_PAS = 12, 3
@@ -251,29 +250,11 @@ def moyenne_de_tranche(moyenne, nombre, bas, haut):
     return np.where(assez, np.rint(valeur), np.nan)
 
 
-def moyennes_par_zone(ids, moyenne, nombre):
-    out = []
-    for bas, haut in TRANCHES:
-        valeur = moyenne_de_tranche(moyenne, nombre, bas, haut)
-        out.append(
-            {
-                "bas": bas,
-                "haut": haut,
-                "zones": {
-                    str(ids[i]): int(valeur[i])
-                    for i in np.flatnonzero(np.isfinite(valeur))
-                },
-            }
-        )
-    return out
-
-
 def skiabilite(ids, moyenne, nombre, mesurees, recales):
-    """Indice de chaque zone : la moyenne des indices de ses tranches.
+    """Pour chaque zone : origine de la hauteur, puis cm et indice par tranche.
 
-    Une tranche à 0 cm compte 0 ; une tranche sans terrain est ignorée. Par
-    zone : indice (nul si aucune neige), origine de la hauteur, puis cm et
-    indice de chaque tranche.
+    La note de la zone est la moyenne des indices, faite par l'appli : une
+    tranche à 0 cm compte 0, une tranche sans terrain (nulle) est ignorée.
     """
     valeurs = [
         moyenne_de_tranche(moyenne, nombre, bas, haut) for bas, haut, _ in SKIABILITE
@@ -285,12 +266,9 @@ def skiabilite(ids, moyenne, nombre, mesurees, recales):
             None if c is None else sum(c >= p for p in paliers)
             for c, (_, _, paliers) in zip(cm, SKIABILITE, strict=True)
         ]
-        connus = [k for k in indices if k is not None]
-        if not connus:
+        if not any(k is not None for k in indices):
             continue
         zones[nom] = {
-            # Au plus proche ; à égalité, vers le bas.
-            "indice": math.ceil(sum(connus) / len(connus) - 0.5) if any(cm) else None,
             "origine": "bulletin"
             if nom in recales
             else "stations"
@@ -364,7 +342,6 @@ def composer(
         "valable": valable.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "calcul": calcul.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "MétéoSuisse, ICON-CH1-EPS (CC BY 4.0)",
-        "tranches": moyennes_par_zone(ids, moyenne, nombre),
         "skiabilite": skiabilite(ids, moyenne, nombre, mesurees, recales),
         "stations": len(stations),
         "bulletins": sorted(recales),
@@ -398,12 +375,8 @@ def main(dossier):
     sortie = Path(dossier)
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / "alpes.bin.gz").write_bytes(donnees)
-    for t in entete.pop("tranches"):
-        v = t["zones"].values()
-        print(t["bas"], "à", t["haut"], "m :", len(v), "zones,", min(v), "à", max(v), "cm")
     ski = entete.pop("skiabilite")["zones"].values()
-    for cle in ("indice", "origine"):
-        print("Skiabilité,", cle, ":", dict(Counter(z[cle] for z in ski)))
+    print("Skiabilité :", dict(Counter(z["origine"] for z in ski)))
     print(json.dumps(entete, ensure_ascii=False), len(donnees), "octets")
 
 
