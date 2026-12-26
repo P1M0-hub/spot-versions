@@ -1,0 +1,39 @@
+name: Carte de hauteur de neige
+
+# Chaque matin, prépare la hauteur de neige des Alpes (MétéoSuisse, ICON-CH1)
+# pour l'appli Spot. Le fichier est la seule chose de la branche « neige »,
+# remplacée à chaque fois : le dépôt ne grossit pas.
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: neige
+
+jobs:
+  preparer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: pip install -r neige/requirements.txt
+      - run: python neige/preparer.py sortie
+      - name: Mettre en ligne sur la branche « neige »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd sortie
+          git init -q -b neige
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add alpes.bin.gz
+          git commit -q -m 'Hauteur de neige du jour'
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" neige
