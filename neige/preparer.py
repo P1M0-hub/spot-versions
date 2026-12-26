@@ -6,23 +6,61 @@ Résultat : <dossier>/alpes.bin.gz, une ligne JSON puis trois plans d'octets
 - hauteur de neige en cm, octet de poids fort ;
 - octet de poids faible ;
 - 1 en Suisse et au Liechtenstein, 0 ailleurs.
+
+La ligne JSON donne aussi la skiabilité de chaque zone de bulletin d'avalanche :
+hauteur moyenne (cm) et indice de 0 à 5 par tranche d'altitude (« skiabilite »,
+voir SKIABILITE). L'appli en fait la moyenne. Près des stations du SLF
+(CC BY 4.0), la hauteur est corrigée par leurs mesures.
+
+En France, le modèle met souvent beaucoup trop peu de neige : la carte et les
+moyennes sont recalées sur les épaisseurs des bulletins de Météo-France
+(licence ouverte 2.0, lus chez Camptocamp).
 """
 
 import gzip
 import json
+import math
 import re
 import sys
 import time
+import urllib.error
 import urllib.request
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import eccodes
 import numpy as np
+from scipy.ndimage import gaussian_filter
 
 STAC = "https://data.geo.admin.ch/api/stac/v1/search"
 COLLECTION = "ch.meteoschweiz.ogd-forecasting-icon-ch1"
+STATIONS = "https://measurement-api.slf.ch/public/api"
+BULLETINS = "https://api.camptocamp.org/avalanche/days"
 ICI = Path(__file__).parent
+
+# Tranches d'altitude des moyennes par zone. Chaque pas de 250 m compte autant
+# (voir zones.npz) : une zone surtout basse et une zone surtout haute restent
+# comparables.
+BAS, HAUT, PAS = 500, 3000, 250
+# Moins de 12 cases (environ 12 km²) : la moyenne ne veut rien dire ; et un pas
+# d'altitude compte à partir de 3 cases.
+CASES_MIN, CASES_PAS = 12, 3
+
+# Skiabilité : indice de 0 à 5 par tranche, selon le nombre de paliers (cm)
+# atteints. Les paliers doublent de 1000 à 2000 m et triplent au-dessus.
+SKIABILITE = [
+    (500, 1000, (5, 10, 20, 30, 40)),
+    (1000, 2000, (10, 20, 40, 60, 80)),
+    (2000, 3000, (15, 30, 60, 90, 120)),
+]
+
+# Correction par les stations : portée en cases (environ 1 km) et en altitude
+# (m), poids du modèle seul, qui efface la correction loin des stations, et cm
+# ajoutés aux deux hauteurs pour que les faibles épaisseurs ne pèsent pas trop.
+PORTEE, PORTEE_ALTITUDE = 12, 200
+POIDS_MODELE = 0.5
+MARGE = 5
 
 
 def lire_url(url, corps=None):
@@ -35,8 +73,9 @@ def lire_url(url, corps=None):
         try:
             with urllib.request.urlopen(demande, timeout=60) as r:
                 return r.read()
-        except OSError:
-            if essai == 3:
+        except OSError as e:
+            refuse = isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 429
+            if refuse or essai == 3:
                 raise
             time.sleep(5 * 2**essai)
 
@@ -77,13 +116,223 @@ def hauteur_de_neige(grib):
         eccodes.codes_release(m)
 
 
-def composer(metres, grille, valable, calcul, reglages):
+def lire_stations(maintenant):
+    """Mesures du SLF : (latitude, longitude, altitude, cm).
+
+    Stations automatiques, et relevés du matin des observateurs, qui couvrent
+    les altitudes de 1000 à 2000 m. Liste vide si le SLF ne répond pas : la
+    carte part alors sans correction.
+    """
+    limite = (maintenant - timedelta(days=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    out = []
+    for reseau, mesures in (
+        ("imis", "daily-snow?period_in_days=7"),
+        ("study-plot", "measurements"),
+    ):
+        try:
+            hauteurs = {
+                m["station_code"]: m["HS"]
+                for m in sorted(
+                    json.loads(lire_url(f"{STATIONS}/{reseau}/{mesures}")),
+                    key=lambda m: m["measure_date"],
+                )
+                if m["HS"] is not None and m["measure_date"] >= limite
+            }
+            out += [
+                (s["lat"], s["lon"], s["elevation"], hauteurs[s["code"]])
+                for s in json.loads(lire_url(f"{STATIONS}/{reseau}/stations"))
+                if s.get("type", "SNOW_FLAT") == "SNOW_FLAT"
+                and s["code"] in hauteurs
+            ]
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("Stations du SLF indisponibles :", reseau, e)
+    return out
+
+
+def lire_bulletins(maintenant):
+    """Épaisseurs des massifs français : {numéro: [(altitude, cm), ...]}.
+
+    Moyenne des versants nord et sud ; le premier point est la limite de
+    l'enneigement (0 cm), à défaut 250 m sous la première altitude. Vide
+    hors saison ou si le service ne répond pas : le modèle reste tel quel.
+    """
+    profils = {}
+    for age in range(3):
+        jour = (maintenant - timedelta(days=age)).strftime("%Y-%m-%d")
+        try:
+            lignes = json.loads(
+                lire_url(f"{BULLETINS}?date={jour}&include=snow&regions=FR")
+            )["days"]
+            for ligne in lignes:
+                massif = int(ligne["region"][3:])
+                profil = profil_du_bulletin(ligne.get("snow") or {})
+                if profil and massif not in profils:
+                    profils[massif] = profil
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("Bulletins français indisponibles :", jour, e)
+    return profils
+
+
+def profil_du_bulletin(neige):
+    def moyenne(d):
+        v = [d[k] for k in ("north", "south") if d.get(k) is not None]
+        return sum(v) / len(v) if v else None
+
+    niveaux = sorted(
+        (n["elevation"], cm)
+        for n in neige.get("depth") or []
+        if (cm := moyenne(n)) is not None and 0 <= cm < 1500
+    )
+    if len(niveaux) < 2:
+        return None
+    limite = moyenne(neige.get("limit") or {})
+    bas = niveaux[0][0]
+    if limite is None or limite >= bas:
+        limite = bas - 250
+    return [(limite, 0.0), *niveaux]
+
+
+def ecarts_des_bulletins(cm, zones, profils):
+    """Cm à ajouter au modèle : (pour les moyennes par zone, pour la carte).
+
+    Dans chaque massif, l'écart entre bulletin et modèle à chaque altitude du
+    bulletin, interpolé entre elles et constant au-dessus ; pas de neige sous
+    la limite. Sur la carte, les massifs se fondent entre eux, et avec le
+    modèle hors de France.
+    """
+    massifs, altitude = zones["massifs"], zones["altitude"].astype(float)
+    net, somme = np.zeros(cm.shape), np.zeros(cm.shape)
+    for numero, profil in profils.items():
+        dans = massifs == numero
+        points = []
+        for z, epaisseur in profil:
+            autour = dans & (abs(altitude - z) < 125)
+            if autour.sum() >= 5:
+                points.append((z, epaisseur - cm[autour].mean()))
+        if not points:
+            continue
+        ecart = np.interp(altitude, *zip(*points))
+        ecart = np.where(altitude < profil[0][0], -cm, ecart)
+        net[dans] = ecart[dans]
+        somme += gaussian_filter(dans.astype(float), 4, truncate=4) * ecart
+    return net, somme
+
+
+def neige_par_zone(cm, net, zones, etendue, stations, recales):
+    """Neige corrigée (cm) de chaque zone par pas d'altitude, avec le nombre de
+    cases, et les zones corrigées par des stations."""
+    n, pas = len(zones["ids"]), (HAUT - BAS) // PAS
+    case = zones["zone"].astype(int), zones["pas"].astype(int)
+    neige = np.maximum(cm + net, 0).ravel()[zones["cases"]]
+    nombre, somme = np.zeros((n, pas)), np.zeros((n, pas))
+    np.add.at(nombre, case, 1)
+    np.add.at(somme, case, neige)
+    moyenne = somme / np.maximum(nombre, 1)
+
+    facteurs, poids = corrections(
+        cm, zones["altitude"], zones["centres"], etendue, stations
+    )
+    # Le bulletin suffit : pas de seconde correction par les stations suisses.
+    bulletin = np.array([str(i) in recales for i in zones["ids"]])
+    corrigee = np.maximum((moyenne + MARGE) * facteurs - MARGE, 0)
+    moyenne = np.where(bulletin[:, None], moyenne, corrigee)
+    # Mesurée : les stations comptent au moins autant que le modèle.
+    proche = (poids >= POIDS_MODELE) & (nombre >= CASES_PAS)
+    return moyenne, nombre, proche.any(1) & ~bulletin
+
+
+def moyenne_de_tranche(moyenne, nombre, bas, haut):
+    """Hauteur (cm entiers) de chaque zone, NaN sans assez de terrain."""
+    pas = slice((bas - BAS) // PAS, (haut - BAS) // PAS)
+    vu = nombre[:, pas] >= CASES_PAS
+    valeur = np.where(vu, moyenne[:, pas], 0).sum(1) / np.maximum(vu.sum(1), 1)
+    assez = (nombre[:, pas].sum(1) >= CASES_MIN) & vu.any(1)
+    return np.where(assez, np.rint(valeur), np.nan)
+
+
+def skiabilite(ids, moyenne, nombre, mesurees, recales):
+    """Pour chaque zone : origine de la hauteur, puis cm et indice par tranche.
+
+    La note de la zone est la moyenne des indices, faite par l'appli : une
+    tranche à 0 cm compte 0, une tranche sans terrain (nulle) est ignorée.
+    """
+    valeurs = [
+        moyenne_de_tranche(moyenne, nombre, bas, haut) for bas, haut, _ in SKIABILITE
+    ]
+    zones = {}
+    for i, nom in enumerate(map(str, ids)):
+        cm = [int(v[i]) if np.isfinite(v[i]) else None for v in valeurs]
+        indices = [
+            None if c is None else sum(c >= p for p in paliers)
+            for c, (_, _, paliers) in zip(cm, SKIABILITE, strict=True)
+        ]
+        if not any(k is not None for k in indices):
+            continue
+        zones[nom] = {
+            "origine": "bulletin"
+            if nom in recales
+            else "stations"
+            if mesurees[i]
+            else "modele",
+            "cm": cm,
+            "indices": indices,
+        }
+    return {
+        "tranches": [
+            {"bas": bas, "haut": haut, "paliers": paliers}
+            for bas, haut, paliers in SKIABILITE
+        ],
+        "zones": zones,
+    }
+
+
+def corrections(cm, altitude, centres, etendue, stations):
+    """(facteur, poids des stations) par zone et par pas d'altitude."""
+    h, l = cm.shape
+    x0, y0, x1, y1 = etendue
+    points = []
+    for lat, lon, z, mesure in stations:
+        x = (6378137 * math.radians(lon) - x0) / (x1 - x0) * l
+        nord = 6378137 * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2))
+        y = (y1 - nord) / (y1 - y0) * h
+        if not (0 <= x < l and 0 <= y < h):
+            continue
+        # Le modèle autour de la station, à la même altitude qu'elle.
+        i, j = int(x), int(y)
+        autour = slice(max(j - 6, 0), j + 7), slice(max(i - 6, 0), i + 7)
+        pareil = abs(altitude[autour].astype(float) - z) < 150
+        if pareil.sum() < 3:
+            continue
+        rapport = (mesure + MARGE) / (cm[autour][pareil].mean() + MARGE)
+        points.append((x, y, z, math.log(min(4, max(1 / 4, rapport)))))
+    pas = np.arange(BAS, HAUT, PAS) + PAS / 2
+    if not points:
+        vide = np.zeros((len(centres), len(pas)))
+        return vide + 1, vide
+    xs, ys, zs, ecarts = np.array(points).T
+    loin = (xs - centres[:, :1]) ** 2 + (ys - centres[:, 1:]) ** 2
+    plan = np.exp(-loin / (2 * PORTEE**2))
+    haut = np.exp(-((zs[:, None] - pas) ** 2) / (2 * PORTEE_ALTITUDE**2))
+    poids = plan @ haut
+    return np.exp((plan * ecarts) @ haut / (poids + POIDS_MODELE)), poids
+
+
+def composer(
+    metres, grille, zones, stations, profils, valable, calcul, reglages
+):
     if len(metres) != int(grille["points"]):
         raise SystemExit("La grille d'ICON-CH1 a changé : refaire grille.npz")
     cm = metres[grille["index"]] * 100
     if not np.isfinite(cm).all() or cm.min() < -1 or cm.max() < 1:
         raise SystemExit("Hauteurs de neige invalides")
-    cm = np.clip(np.rint(cm), 0, 65535).astype("uint16")
+    cm = np.maximum(cm, 0)
+    net, fondu = ecarts_des_bulletins(cm, zones, profils)
+    recales = {f"FR-{n:02d}" for n in profils}
+    ids = zones["ids"]
+    moyenne, nombre, mesurees = neige_par_zone(
+        cm, net, zones, grille["etendue"], stations, recales
+    )
+    cm = np.clip(np.rint(cm + fondu), 0, 65535).astype("uint16")
     h, l = cm.shape
     entete = {
         "version": 1,
@@ -93,6 +342,9 @@ def composer(metres, grille, valable, calcul, reglages):
         "valable": valable.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "calcul": calcul.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "MétéoSuisse, ICON-CH1-EPS (CC BY 4.0)",
+        "skiabilite": skiabilite(ids, moyenne, nombre, mesurees, recales),
+        "stations": len(stations),
+        "bulletins": sorted(recales),
         **reglages,
     }
     corps = b"".join(
@@ -107,11 +359,15 @@ def composer(metres, grille, valable, calcul, reglages):
 
 
 def main(dossier):
-    url, calcul, valable = chercher(datetime.now(timezone.utc))
+    maintenant = datetime.now(timezone.utc)
+    url, calcul, valable = chercher(maintenant)
     print("Fichier :", re.sub(r"\?.*", "", url))
     entete, donnees = composer(
         hauteur_de_neige(lire_url(url)),
         np.load(ICI / "grille.npz"),
+        np.load(ICI / "zones.npz"),
+        lire_stations(maintenant),
+        lire_bulletins(maintenant),
         valable,
         calcul,
         json.loads((ICI / "reglages.json").read_text()),
@@ -119,6 +375,8 @@ def main(dossier):
     sortie = Path(dossier)
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / "alpes.bin.gz").write_bytes(donnees)
+    ski = entete.pop("skiabilite")["zones"].values()
+    print("Skiabilité :", dict(Counter(z["origine"] for z in ski)))
     print(json.dumps(entete, ensure_ascii=False), len(donnees), "octets")
 
 
