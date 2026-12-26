@@ -10,6 +10,10 @@ Résultat : <dossier>/alpes.bin.gz, une ligne JSON puis trois plans d'octets
 La ligne JSON donne aussi, pour chaque zone de bulletin d'avalanche, la hauteur
 moyenne (cm) de 1000 à 2000 m et de 2000 à 3000 m (« tranches »). Près des
 stations du SLF (CC BY 4.0), elle est corrigée par leurs mesures.
+
+En France, le modèle met souvent beaucoup trop peu de neige : la carte et les
+moyennes sont recalées sur les épaisseurs des bulletins de Météo-France
+(licence ouverte 2.0, lus chez Camptocamp).
 """
 
 import gzip
@@ -25,10 +29,12 @@ from pathlib import Path
 
 import eccodes
 import numpy as np
+from scipy.ndimage import gaussian_filter
 
 STAC = "https://data.geo.admin.ch/api/stac/v1/search"
 COLLECTION = "ch.meteoschweiz.ogd-forecasting-icon-ch1"
 STATIONS = "https://measurement-api.slf.ch/public/api/imis"
+BULLETINS = "https://api.camptocamp.org/avalanche/days"
 ICI = Path(__file__).parent
 
 # Tranches d'altitude des moyennes par zone. Chaque pas de 250 m compte autant
@@ -125,12 +131,84 @@ def lire_stations(maintenant):
         return []
 
 
-def moyennes_par_zone(cm, zones, etendue, stations):
+def lire_bulletins(maintenant):
+    """Épaisseurs des massifs français : {numéro: [(altitude, cm), ...]}.
+
+    Moyenne des versants nord et sud ; le premier point est la limite de
+    l'enneigement (0 cm), à défaut 250 m sous la première altitude. Vide
+    hors saison ou si le service ne répond pas : le modèle reste tel quel.
+    """
+    profils = {}
+    for age in range(3):
+        jour = (maintenant - timedelta(days=age)).strftime("%Y-%m-%d")
+        try:
+            lignes = json.loads(
+                lire_url(f"{BULLETINS}?date={jour}&include=snow&regions=FR")
+            )["days"]
+            for ligne in lignes:
+                massif = int(ligne["region"][3:])
+                profil = profil_du_bulletin(ligne.get("snow") or {})
+                if profil and massif not in profils:
+                    profils[massif] = profil
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            print("Bulletins français indisponibles :", jour, e)
+    return profils
+
+
+def profil_du_bulletin(neige):
+    def moyenne(d):
+        v = [d[k] for k in ("north", "south") if d.get(k) is not None]
+        return sum(v) / len(v) if v else None
+
+    niveaux = sorted(
+        (n["elevation"], cm)
+        for n in neige.get("depth") or []
+        if (cm := moyenne(n)) is not None and 0 <= cm < 1500
+    )
+    if len(niveaux) < 2:
+        return None
+    limite = moyenne(neige.get("limit") or {})
+    bas = niveaux[0][0]
+    if limite is None or limite >= bas:
+        limite = bas - 250
+    return [(limite, 0.0), *niveaux]
+
+
+def ecarts_des_bulletins(cm, zones, profils):
+    """Cm à ajouter au modèle : (pour les moyennes par zone, pour la carte).
+
+    Dans chaque massif, l'écart entre bulletin et modèle à chaque altitude du
+    bulletin, interpolé entre elles et constant au-dessus ; pas de neige sous
+    la limite. Sur la carte, les massifs se fondent entre eux, et avec le
+    modèle hors de France.
+    """
+    massifs, altitude = zones["massifs"], zones["altitude"].astype(float)
+    net, somme = np.zeros(cm.shape), np.zeros(cm.shape)
+    for numero, profil in profils.items():
+        dans = massifs == numero
+        points = []
+        for z, epaisseur in profil:
+            autour = dans & (abs(altitude - z) < 125)
+            if autour.sum() >= 5:
+                points.append((z, epaisseur - cm[autour].mean()))
+        if not points:
+            continue
+        ecart = np.interp(altitude, *zip(*points))
+        ecart = np.where(altitude < profil[0][0], -cm, ecart)
+        net[dans] = ecart[dans]
+        somme += gaussian_filter(dans.astype(float), 4, truncate=4) * ecart
+    return net, somme
+
+
+def moyennes_par_zone(cm, net, zones, etendue, stations, recales):
     """Hauteur moyenne (cm) de chaque zone, par tranche, corrigée."""
     facteurs = corrections(cm, zones["centres"], etendue, stations)
+    # Le bulletin suffit : pas de seconde correction par les stations suisses.
+    bulletin = np.array([str(i) in recales for i in zones["ids"]])
+    facteurs[bulletin] = 1
     n = len(zones["ids"])
     case = zones["zone"].astype(int), zones["pas"].astype(int)
-    neige = cm.ravel()[zones["cases"]].astype(float)
+    neige = np.maximum(cm + net, 0).ravel()[zones["cases"]]
     nombre, somme = np.zeros((n, 8)), np.zeros((n, 8))
     np.add.at(nombre, case, 1)
     np.add.at(somme, case, neige)
@@ -180,13 +258,21 @@ def corrections(cm, centres, etendue, stations):
     return out
 
 
-def composer(metres, grille, zones, stations, valable, calcul, reglages):
+def composer(
+    metres, grille, zones, stations, profils, valable, calcul, reglages
+):
     if len(metres) != int(grille["points"]):
         raise SystemExit("La grille d'ICON-CH1 a changé : refaire grille.npz")
     cm = metres[grille["index"]] * 100
     if not np.isfinite(cm).all() or cm.min() < -1 or cm.max() < 1:
         raise SystemExit("Hauteurs de neige invalides")
-    cm = np.clip(np.rint(cm), 0, 65535).astype("uint16")
+    cm = np.maximum(cm, 0)
+    net, fondu = ecarts_des_bulletins(cm, zones, profils)
+    recales = {f"FR-{n:02d}" for n in profils}
+    tranches = moyennes_par_zone(
+        cm, net, zones, grille["etendue"], stations, recales
+    )
+    cm = np.clip(np.rint(cm + fondu), 0, 65535).astype("uint16")
     h, l = cm.shape
     entete = {
         "version": 1,
@@ -196,8 +282,9 @@ def composer(metres, grille, zones, stations, valable, calcul, reglages):
         "valable": valable.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "calcul": calcul.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "MétéoSuisse, ICON-CH1-EPS (CC BY 4.0)",
-        "tranches": moyennes_par_zone(cm, zones, grille["etendue"], stations),
+        "tranches": tranches,
         "stations": len(stations),
+        "bulletins": sorted(recales),
         **reglages,
     }
     corps = b"".join(
@@ -220,6 +307,7 @@ def main(dossier):
         np.load(ICI / "grille.npz"),
         np.load(ICI / "zones.npz"),
         lire_stations(maintenant),
+        lire_bulletins(maintenant),
         valable,
         calcul,
         json.loads((ICI / "reglages.json").read_text()),

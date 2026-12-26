@@ -1,7 +1,7 @@
 """Prépare les zones des bulletins d'avalanche (à refaire si leurs contours changent).
 
 Usage : construire_zones.py horizontal_constants_icon-ch1-eps.grib2 contours/ fr.json zones-appli.json.gz
-Dépendances : eccodes numpy rasterio shapely>=2.1 pyproj
+Dépendances : eccodes numpy scipy rasterio shapely>=2.1 pyproj
 
 contours/ contient les fichiers <code>_micro-regions.geojson.json de
 https://regions.avalanches.org/micro-regions/ (même liste que dans l'appli,
@@ -10,7 +10,8 @@ https://regions.avalanches.org/micro-regions_names/fr.json.
 
 - zones.npz : les cases de la carte entre 1000 et 3000 m (altitude du
   modèle), leur zone et leur pas d'altitude, et le centre de chaque zone ; lu
-  chaque matin par preparer.py ;
+  chaque matin par preparer.py. Avec aussi le numéro du massif français
+  (FR-xx) de chaque case et l'altitude du modèle en France et autour ;
 - zones-appli.json.gz : noms et contours simplifiés, à copier dans l'appli
   (assets/neige/zones.json.gz). Les deux vont ensemble : mêmes identifiants.
 """
@@ -27,6 +28,7 @@ from construire_grille import lire
 from pyproj import Transformer
 from rasterio.features import rasterize
 from rasterio.transform import from_bounds
+from scipy.ndimage import binary_dilation
 
 BAS, HAUT, PAS = 1000, 3000, 250
 # Écart toléré sur les contours, en mètres Mercator.
@@ -100,6 +102,12 @@ def main(constantes, dossier, noms, sortie):
         ids.append(nom)
         centres.append((xs.mean(), ys.mean()))
         cases.append(k)
+    massifs = np.zeros((h, l), "uint8")
+    for i, nom in enumerate(zones):
+        if nom.startswith("FR-"):
+            massifs[carte == i + 1] = int(nom[3:])
+    # La correction s'efface à 20 cases de la France au plus.
+    autour = binary_dilation(massifs > 0, iterations=20)
     cases = np.concatenate(cases)
     np.savez_compressed(
         Path(__file__).with_name("zones.npz"),
@@ -107,6 +115,8 @@ def main(constantes, dossier, noms, sortie):
         centres=np.array(centres, dtype="float32"),
         cases=cases.astype("uint32"),
         zone=np.concatenate(rangs).astype("uint16"),
+        massifs=massifs,
+        altitude=np.where(autour, np.rint(altitude), 0).astype("int16"),
         pas=((altitude.ravel()[cases] - BAS) // PAS).astype("uint8"),
     )
     formes = contours([f for _, f in gardees])
