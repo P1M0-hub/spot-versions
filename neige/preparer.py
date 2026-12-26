@@ -8,8 +8,8 @@ Résultat : <dossier>/alpes.bin.gz, une ligne JSON puis trois plans d'octets
 - 1 en Suisse et au Liechtenstein, 0 ailleurs.
 
 La ligne JSON donne aussi, pour chaque zone de bulletin d'avalanche, la hauteur
-moyenne entre 2000 et 2500 m (« zones », en cm). Près des stations du SLF
-(CC BY 4.0), elle est corrigée par leurs mesures.
+moyenne (cm) de 1000 à 2000 m et de 2000 à 3000 m (« tranches »). Près des
+stations du SLF (CC BY 4.0), elle est corrigée par leurs mesures.
 """
 
 import gzip
@@ -30,6 +30,15 @@ STAC = "https://data.geo.admin.ch/api/stac/v1/search"
 COLLECTION = "ch.meteoschweiz.ogd-forecasting-icon-ch1"
 STATIONS = "https://measurement-api.slf.ch/public/api/imis"
 ICI = Path(__file__).parent
+
+# Tranches d'altitude des moyennes par zone. Chaque pas de 250 m compte autant
+# (voir zones.npz) : une zone surtout basse et une zone surtout haute restent
+# comparables.
+BAS, PAS = 1000, 250
+TRANCHES = [(1000, 2000), (2000, 3000)]
+# Moins de 12 cases (environ 12 km²) : la moyenne ne veut rien dire ; et un pas
+# d'altitude compte à partir de 3 cases.
+CASES_MIN, CASES_PAS = 12, 3
 
 # Correction par les stations : portée en cases (environ 1 km) et poids du
 # modèle seul, qui efface la correction loin des stations.
@@ -117,7 +126,36 @@ def lire_stations(maintenant):
 
 
 def moyennes_par_zone(cm, zones, etendue, stations):
-    """Hauteur moyenne (cm) de chaque zone, corrigée par les stations."""
+    """Hauteur moyenne (cm) de chaque zone, par tranche, corrigée."""
+    facteurs = corrections(cm, zones["centres"], etendue, stations)
+    n = len(zones["ids"])
+    case = zones["zone"].astype(int), zones["pas"].astype(int)
+    neige = cm.ravel()[zones["cases"]].astype(float)
+    nombre, somme = np.zeros((n, 8)), np.zeros((n, 8))
+    np.add.at(nombre, case, 1)
+    np.add.at(somme, case, neige)
+    out = []
+    for bas, haut in TRANCHES:
+        pas = slice((bas - BAS) // PAS, (haut - BAS) // PAS)
+        compte, vu = nombre[:, pas], nombre[:, pas] >= CASES_PAS
+        moyenne = np.where(vu, somme[:, pas] / np.maximum(compte, 1), 0)
+        valeur = moyenne.sum(1) / np.maximum(vu.sum(1), 1) * facteurs
+        assez = (compte.sum(1) >= CASES_MIN) & vu.any(1)
+        out.append(
+            {
+                "bas": bas,
+                "haut": haut,
+                "zones": {
+                    str(zones["ids"][i]): round(float(valeur[i]))
+                    for i in np.flatnonzero(assez)
+                },
+            }
+        )
+    return out
+
+
+def corrections(cm, centres, etendue, stations):
+    """Facteur de chaque zone, d'après les stations proches."""
     h, l = cm.shape
     x0, y0, x1, y1 = etendue
     xs, ys, ecarts = [], [], []
@@ -134,14 +172,11 @@ def moyennes_par_zone(cm, zones, etendue, stations):
         ys.append(y)
         ecarts.append(math.log(min(3, max(1 / 3, mesure / modele))))
     xs, ys, ecarts = np.array(xs), np.array(ys), np.array(ecarts)
-    plat, debut, out = cm.ravel(), zones["debut"], {}
-    for i, nom in enumerate(zones["ids"]):
-        moyenne = plat[zones["cases"][debut[i] : debut[i + 1]]].mean()
-        if len(xs):
-            cx, cy = zones["centres"][i]
+    out = np.ones(len(centres))
+    if len(xs):
+        for i, (cx, cy) in enumerate(centres):
             poids = np.exp(-((xs - cx) ** 2 + (ys - cy) ** 2) / (2 * PORTEE**2))
-            moyenne *= math.exp((poids * ecarts).sum() / (poids.sum() + POIDS_MODELE))
-        out[str(nom)] = round(float(moyenne))
+            out[i] = math.exp((poids * ecarts).sum() / (poids.sum() + POIDS_MODELE))
     return out
 
 
@@ -161,7 +196,7 @@ def composer(metres, grille, zones, stations, valable, calcul, reglages):
         "valable": valable.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "calcul": calcul.strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": "MétéoSuisse, ICON-CH1-EPS (CC BY 4.0)",
-        "zones": moyennes_par_zone(cm, zones, grille["etendue"], stations),
+        "tranches": moyennes_par_zone(cm, zones, grille["etendue"], stations),
         "stations": len(stations),
         **reglages,
     }
@@ -192,8 +227,9 @@ def main(dossier):
     sortie = Path(dossier)
     sortie.mkdir(parents=True, exist_ok=True)
     (sortie / "alpes.bin.gz").write_bytes(donnees)
-    zones = entete.pop("zones")
-    print(len(zones), "zones, de", min(zones.values()), "à", max(zones.values()), "cm")
+    for t in entete.pop("tranches"):
+        v = t["zones"].values()
+        print(t["bas"], "à", t["haut"], "m :", len(v), "zones,", min(v), "à", max(v), "cm")
     print(json.dumps(entete, ensure_ascii=False), len(donnees), "octets")
 
 
