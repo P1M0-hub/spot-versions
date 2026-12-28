@@ -115,7 +115,10 @@ $graphJours = barres($lj, [
     ['Web', '#FF8A00', array_column($jours, 'web')],
     ['Autre', '#9E9E9E', array_column($jours, 'autre')],
 ], 180, 7);
-$graphNouveaux = barres($lj, [['Nouveaux', '#7FD18B', array_column($jours, 'nouveaux')]], 110, 7);
+$graphInstallations = barres($lj, [['Installations', '#7FD18B', array_column($jours, 'nouveaux_android')]], 120, 7);
+$graphVisites = barres($lj, [['Chargements', '#FF8A00', array_column($jours, 'visites_web')]], 150, 7);
+$graphVisiteurs = barres($lj, [['Visiteurs', '#FF8A00', array_column($jours, 'web')]], 120, 7);
+$graphUtilisateursAppli = barres($lj, [['Utilisateurs', '#FFD400', array_column($jours, 'android')]], 150, 7);
 $graphSemaines = barres(
     array_map(fn($d) => 'sem. ' . $date($d), array_keys($st['semaines'])),
     [['Utilisateurs', '#FFD400', array_values($st['semaines'])]],
@@ -167,12 +170,23 @@ $graphSemaines = barres(
     <div class="tuile"><b><?= $st['total'] ?></b><small>depuis le début</small></div>
   </div>
 
-  <h2>Par jour, 60 derniers jours</h2>
+  <h2>1. Installations de l'appli par jour</h2>
+  <p class="sous">Téléphones Android qui envoient leur tout premier signal ce jour-là (depuis Spot 2.19). Une réinstallation compte comme une nouvelle installation.</p>
+  <?= $graphInstallations ?>
+
+  <h2>2. Consultations du site web par jour</h2>
+  <p class="sous">Chargements de la page de Spot dans un navigateur (site en version 2.25 ou plus, comptés depuis cette mise à jour de la page).</p>
+  <?= $graphVisites ?>
+  <p class="sous" style="margin-top:14px">Visiteurs distincts du site (un navigateur = un visiteur) :</p>
+  <?= $graphVisiteurs ?>
+
+  <h2>3. Utilisateurs de l'appli par jour</h2>
+  <p class="sous">Téléphones Android qui ont ouvert Spot ce jour-là (un signal par jour et par téléphone).</p>
+  <?= $graphUtilisateursAppli ?>
+
+  <h2>Tous les utilisateurs par jour, 60 derniers jours</h2>
   <div class="legende"><span><i style="background:#FFD400"></i>Android</span><span><i style="background:#FF8A00"></i>Web</span><span><i style="background:#9E9E9E"></i>Autre</span></div>
   <?= $graphJours ?>
-
-  <h2>Nouveaux utilisateurs par jour</h2>
-  <?= $graphNouveaux ?>
 
   <h2>Par semaine, 12 dernières semaines</h2>
   <?= $graphSemaines ?>

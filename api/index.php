@@ -439,6 +439,9 @@ switch ($route) {
 
     // Notre serveur : messages et ouvertures programmés depuis /moderation (voir annonces.inc.php).
     case 'annonces':
+        // Chaque chargement du site web passe ici : on le compte (jour seulement, anonyme).
+        require_once __DIR__ . '/utilisation.php';
+        utilisation_visite_web($config);
         require_once __DIR__ . '/annonces.inc.php';
         annonces_route($config);
 
