@@ -29,6 +29,12 @@ function utilisation_base(array $config): PDO
         PRIMARY KEY (jour, appareil),
         KEY appareil (appareil)
     )");
+    $db->exec("CREATE TABLE IF NOT EXISTS spot_ouvertures (
+        jour DATE NOT NULL,
+        plateforme VARCHAR(16) NOT NULL,
+        nombre INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (jour, plateforme)
+    )");
     return $db;
 }
 
@@ -49,6 +55,25 @@ function utilisation_signal(PDO $db, string $id, string $plateforme, string $ver
     return true;
 }
 
+/**
+ * Compte un chargement du site web, sans rien garder d'autre que le jour.
+ * Appelé à chaque demande ?r=annonces : la version web la fait à chaque
+ * chargement de page (Spot 2.25 et suivantes). L'appli Android fait la même
+ * demande, mais elle se reconnaît à son « User-Agent » (Dart/…) et n'est pas
+ * comptée ici ; les robots et les outils (curl…) non plus.
+ */
+function utilisation_visite_web(array $config): void
+{
+    $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+    if (!str_contains($ua, 'Mozilla/') || preg_match('/bot|crawl|spider|slurp|preview|headless|lighthouse/i', $ua)) return;
+    try {
+        utilisation_base($config)->prepare('INSERT INTO spot_ouvertures (jour, plateforme, nombre) VALUES (?, ?, 1)
+            ON DUPLICATE KEY UPDATE nombre = nombre + 1')->execute([utilisation_aujourdhui(), 'web']);
+    } catch (Throwable $e) {
+        // Le comptage ne doit jamais empêcher de lire les annonces.
+    }
+}
+
 /** Chiffres pour la page de statistiques. */
 function utilisation_stats(PDO $db): array
 {
@@ -65,7 +90,10 @@ function utilisation_stats(PDO $db): array
     // Par jour, 60 derniers jours (jours sans visite compris), par plateforme.
     $jours = [];
     for ($i = 59; $i >= 0; $i--) {
-        $jours[$auj->modify("-$i days")->format('Y-m-d')] = ['android' => 0, 'web' => 0, 'autre' => 0, 'nouveaux' => 0];
+        $jours[$auj->modify("-$i days")->format('Y-m-d')] = [
+            'android' => 0, 'web' => 0, 'autre' => 0, 'nouveaux' => 0,
+            'nouveaux_android' => 0, 'nouveaux_web' => 0, 'visites_web' => 0,
+        ];
     }
     $s = $db->prepare('SELECT jour, plateforme, COUNT(*) FROM spot_utilisation WHERE jour >= ? GROUP BY jour, plateforme');
     $s->execute([$depuis(60)]);
@@ -73,11 +101,22 @@ function utilisation_stats(PDO $db): array
         $k = in_array($p, ['android', 'web'], true) ? $p : 'autre';
         if (isset($jours[$j])) $jours[$j][$k] += (int) $n;
     }
-    $s = $db->prepare('SELECT premier, COUNT(*) FROM (SELECT MIN(jour) AS premier FROM spot_utilisation GROUP BY appareil) t
-        WHERE premier >= ? GROUP BY premier');
+    // Nouveaux : jour du premier signal de chaque appareil, et sa plateforme ce jour-là.
+    $s = $db->prepare('SELECT u.jour, u.plateforme, COUNT(*) FROM spot_utilisation u
+        JOIN (SELECT appareil, MIN(jour) AS premier FROM spot_utilisation GROUP BY appareil) t
+          ON t.appareil = u.appareil AND t.premier = u.jour
+        WHERE u.jour >= ? GROUP BY u.jour, u.plateforme');
+    $s->execute([$depuis(60)]);
+    foreach ($s->fetchAll(PDO::FETCH_NUM) as [$j, $p, $n]) {
+        if (!isset($jours[$j])) continue;
+        $jours[$j]['nouveaux'] += (int) $n;
+        if ($p === 'android' || $p === 'web') $jours[$j]['nouveaux_' . $p] += (int) $n;
+    }
+    // Chargements du site web (voir utilisation_visite_web).
+    $s = $db->prepare("SELECT jour, nombre FROM spot_ouvertures WHERE plateforme = 'web' AND jour >= ?");
     $s->execute([$depuis(60)]);
     foreach ($s->fetchAll(PDO::FETCH_NUM) as [$j, $n]) {
-        if (isset($jours[$j])) $jours[$j]['nouveaux'] = (int) $n;
+        if (isset($jours[$j])) $jours[$j]['visites_web'] = (int) $n;
     }
 
     // Par semaine (lundi), 12 dernières semaines.
