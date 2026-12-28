@@ -79,9 +79,15 @@ function barres(array $labels, array $series, int $hauteur = 180, int $tousLes =
     $pas = 1;
     foreach ([1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000] as $p) { $pas = $p; if ($max / $p <= 5) break; }
     $haut = (int) (ceil($max / $pas) * $pas);
-    $L = 720; $g = 34; $bas = 22; $w = ($L - $g) / $n;
-    $y = fn($v) => 6 + ($hauteur - 6) * (1 - $v / $haut);
-    $svg = "<svg viewBox='0 0 $L " . ($hauteur + $bas) . "' role='img'>";
+    // Beaucoup de colonnes (par jour) : 20 px chacune, à taille réelle, et on fait
+    // défiler de côté sur téléphone ; sinon le graphique prend la largeur de la page.
+    $g = 34; $bas = 22; $haut_libre = 18;
+    $large = $n > 20;
+    $L = $large ? $g + 20 * $n : 720;
+    $w = ($L - $g) / $n;
+    $y = fn($v) => $haut_libre + ($hauteur - $haut_libre) * (1 - $v / $haut);
+    $taille = $large ? " width='$L' height='" . ($hauteur + $bas) . "' class='fixe'" : '';
+    $svg = "<svg viewBox='0 0 $L " . ($hauteur + $bas) . "'$taille role='img'>";
     for ($t = 0; $t <= $haut; $t += $pas) {
         $yy = round($y($t), 1);
         $svg .= "<line x1='$g' x2='$L' y1='$yy' y2='$yy' class='grille'/><text x='" . ($g - 6) . "' y='" . ($yy + 4) . "' class='axe' text-anchor='end'>$t</text>";
@@ -100,12 +106,17 @@ function barres(array $labels, array $series, int $hauteur = 180, int $tousLes =
             $svg .= "<rect x='$x' y='$y1' width='$bw' height='$hh' fill='$coul'><title>" . htmlspecialchars($labels[$i] . ' : ' . implode(', ', $info)) . "</title></rect>";
             $base += $val;
         }
+        // valeur du jour, au-dessus de la colonne
+        if ($totaux[$i] > 0) {
+            $svg .= "<text x='" . round($x + $bw / 2, 1) . "' y='" . round($y($totaux[$i]) - 4, 1) . "' class='valeur' text-anchor='middle'>" . $totaux[$i] . "</text>";
+        }
         if (($n - 1 - $i) % $tousLes === 0) {
             $fin = $i === $n - 1;
             $svg .= "<text x='" . round($fin ? $x + $bw : $x + $bw / 2, 1) . "' y='" . ($hauteur + 16) . "' class='axe' text-anchor='" . ($fin ? 'end' : 'middle') . "'>" . htmlspecialchars($labels[$i]) . "</text>";
         }
     }
-    return $svg . '</svg>';
+    $svg .= '</svg>';
+    return $large ? "<div class='defile'>$svg</div>" : $svg;
 }
 
 $jours = $st['jours'];
@@ -143,6 +154,9 @@ $graphSemaines = barres(
   .tuile b { display: block; font-size: 30px; font-weight: 800; color: #FFD400; font-variant-numeric: tabular-nums; }
   .tuile small { color: #aaa; }
   svg { width: 100%; height: auto; display: block; }
+  svg.fixe { width: auto; max-width: none; }
+  .defile { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .valeur { fill: #ddd; font-size: 10px; font-weight: 600; }
   .grille { stroke: #2a2a2a; stroke-width: 1; }
   .axe { fill: #888; font-size: 11px; }
   .legende { display: flex; gap: 16px; color: #bbb; font-size: 13px; margin: 4px 0 6px; }
@@ -220,5 +234,9 @@ $graphSemaines = barres(
   sa plateforme et sa version. Le serveur ne garde ni adresse IP, ni position, ni heure. Seules les versions de Spot
   qui envoient ce signal (2.19 et suivantes) sont comptées.</p>
 </main>
+<script>
+  // Les jours les plus récents sont à droite : on s'y place d'emblée.
+  document.querySelectorAll('.defile').forEach(d => { d.scrollLeft = d.scrollWidth; });
+</script>
 </body>
 </html>
