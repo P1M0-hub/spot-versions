@@ -83,7 +83,7 @@ function barres(array $labels, array $series, int $hauteur = 180, int $tousLes =
     // défiler de côté sur téléphone ; sinon le graphique prend la largeur de la page.
     $g = 34; $bas = 22; $haut_libre = 18;
     $large = $n > 20;
-    $L = $large ? $g + 20 * $n : 720;
+    $L = $large ? $g + 20 * $n : 420; // 420 : presque à taille réelle sur téléphone, textes lisibles
     $w = ($L - $g) / $n;
     $y = fn($v) => $haut_libre + ($hauteur - $haut_libre) * (1 - $v / $haut);
     $taille = $large ? " width='$L' height='" . ($hauteur + $bas) . "' class='fixe'" : '';
@@ -119,19 +119,21 @@ function barres(array $labels, array $series, int $hauteur = 180, int $tousLes =
     return $large ? "<div class='defile'>$svg</div>" : $svg;
 }
 
-$jours = $st['jours'];
-$lj = array_map($date, array_keys($jours));
+// Graphiques par jour : les 7 derniers jours (le JSON garde les 60).
+$jours = array_slice($st['jours'], -7, null, true);
+$joursSemaine = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+$lj = array_map(fn($d) => $joursSemaine[(int) date('w', strtotime($d))] . ' ' . (int) substr($d, 8), array_keys($jours));
 $graphJours = barres($lj, [
     ['Android', '#FFD400', array_column($jours, 'android')],
     ['Web', '#FF8A00', array_column($jours, 'web')],
     ['Autre', '#9E9E9E', array_column($jours, 'autre')],
-], 180, 7);
-$graphInstallations = barres($lj, [['Installations', '#7FD18B', array_column($jours, 'nouveaux_android')]], 120, 7);
-$graphVisites = barres($lj, [['Chargements', '#FF8A00', array_column($jours, 'visites_web')]], 150, 7);
-$graphVisiteurs = barres($lj, [['Visiteurs', '#FF8A00', array_column($jours, 'web')]], 120, 7);
-$graphUtilisateursAppli = barres($lj, [['Utilisateurs', '#FFD400', array_column($jours, 'android')]], 150, 7);
+], 180, 1);
+$graphInstallations = barres($lj, [['Installations', '#7FD18B', array_column($jours, 'nouveaux_android')]], 120, 1);
+$graphVisites = barres($lj, [['Chargements', '#FF8A00', array_column($jours, 'visites_web')]], 150, 1);
+$graphVisiteurs = barres($lj, [['Visiteurs', '#FF8A00', array_column($jours, 'web')]], 120, 1);
+$graphUtilisateursAppli = barres($lj, [['Utilisateurs', '#FFD400', array_column($jours, 'android')]], 150, 1);
 $graphSemaines = barres(
-    array_map(fn($d) => 'sem. ' . $date($d), array_keys($st['semaines'])),
+    array_map(fn($d) => $date($d), array_keys($st['semaines'])),
     [['Utilisateurs', '#FFD400', array_values($st['semaines'])]],
     160,
     2
@@ -154,9 +156,10 @@ $graphSemaines = barres(
   .tuile b { display: block; font-size: 30px; font-weight: 800; color: #FFD400; font-variant-numeric: tabular-nums; }
   .tuile small { color: #aaa; }
   svg { width: 100%; height: auto; display: block; }
+  svg:not(.fixe) { max-width: 560px; }
   svg.fixe { width: auto; max-width: none; }
   .defile { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .valeur { fill: #ddd; font-size: 10px; font-weight: 600; }
+  .valeur { fill: #ddd; font-size: 12px; font-weight: 600; }
   .grille { stroke: #2a2a2a; stroke-width: 1; }
   .axe { fill: #888; font-size: 11px; }
   .legende { display: flex; gap: 16px; color: #bbb; font-size: 13px; margin: 4px 0 6px; }
@@ -184,6 +187,8 @@ $graphSemaines = barres(
     <div class="tuile"><b><?= $st['total'] ?></b><small>depuis le début</small></div>
   </div>
 
+  <p class="sous" style="margin-top:24px">Graphiques par jour : les 7 derniers jours.</p>
+
   <h2>1. Installations de l'appli par jour</h2>
   <p class="sous">Téléphones Android qui envoient leur tout premier signal ce jour-là (depuis Spot 2.19). Une réinstallation compte comme une nouvelle installation.</p>
   <?= $graphInstallations ?>
@@ -198,11 +203,12 @@ $graphSemaines = barres(
   <p class="sous">Téléphones Android qui ont ouvert Spot ce jour-là (un signal par jour et par téléphone).</p>
   <?= $graphUtilisateursAppli ?>
 
-  <h2>Tous les utilisateurs par jour, 60 derniers jours</h2>
+  <h2>Tous les utilisateurs par jour</h2>
   <div class="legende"><span><i style="background:#FFD400"></i>Android</span><span><i style="background:#FF8A00"></i>Web</span><span><i style="background:#9E9E9E"></i>Autre</span></div>
   <?= $graphJours ?>
 
   <h2>Par semaine, 12 dernières semaines</h2>
+  <p class="sous">Date du lundi de chaque semaine.</p>
   <?= $graphSemaines ?>
 
   <h2>Versions utilisées (7 derniers jours)</h2>
