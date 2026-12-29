@@ -1,0 +1,13 @@
+sommets.tsv.gz : liste des sommets de Camptocamp
+
+Source : https://www.camptocamp.org (API https://api.camptocamp.org), points
+de passage de type « sommet », par les contributeurs de Camptocamp.
+Licence : Creative Commons Attribution - Partage dans les mêmes conditions
+3.0 (CC BY-SA 3.0), https://creativecommons.org/licenses/by-sa/3.0/
+
+Modifications : seuls le nom, les autres noms, la position, l'altitude, le
+pays et la région sont gardés ; les coordonnées sont converties en degrés
+(tool/build_summits.py).
+
+Ce fichier reste sous CC BY-SA 3.0. La licence de Spot (LICENSE) ne s'y
+applique pas.

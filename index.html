@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<!-- Spot. © 2026 Jérôme PETER. Tous droits réservés. Voir LICENSE. -->
+<html lang="fr">
+<head>
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="./">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="Spot : cartes, météo, neige, vent et avalanches en montagne.">
+  <meta name="author" content="Jérôme PETER">
+  <meta name="copyright" content="© 2026 Jérôme PETER. Tous droits réservés.">
+  <meta name="theme-color" content="#000000">
+
+  <!--
+    Uncomment the tag below to lay the app out underneath the parts of the
+    screen that the device obstructs, such as a display cutout, the rounded
+    corners of the screen, or a home indicator.
+
+    Without it, the browser keeps the app clear of them, and `SafeArea` and
+    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
+    screen, and it is up to the app to keep its own content out of the way,
+    which is what `SafeArea` is for.
+  -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="Spot">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>Spot</title>
+  <link rel="manifest" href="manifest.json">
+</head>
+<body style="margin:0;background:#000">
+  <!-- Écran d'attente pendant le chargement (quelques secondes la première fois). -->
+  <div id="spot-loading" style="position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;color:#FFD400;font:600 20px system-ui,sans-serif">
+    <!-- Logo « Spot » v2 : mêmes tracés que lib/src/spot_brand.dart. -->
+    <svg width="220" viewBox="49 -1500 5080 1910" role="img" aria-label="Spot">
+      <defs>
+        <clipPath id="sun"><circle cx="4834" cy="-157" r="295"/></clipPath>
+        <linearGradient id="ray" gradientUnits="userSpaceOnUse" x1="0" y1="-153" x2="0" y2="260"><stop stop-color="#FFD400"/><stop offset="1" stop-color="#FF8A00"/></linearGradient>
+      </defs>
+      <g fill="#fff" fill-rule="evenodd" transform="scale(1 -1)">
+        <path d="M486 1434H1061V1120H486A123 123 0 0 1 486 874H759A437 437 0 0 0 759 0H49V314H759A123 123 0 0 1 759 560H486A437 437 0 0 0 486 1434Z"/>
+        <path transform="translate(1312)" d="M45 546A547 566 0 1 0 1139 546A547 566 0 1 0 45 546ZM359 546A233 252 0 1 0 825 546A233 252 0 1 0 359 546Z"/>
+        <path d="M1357 -408H1671V546H1357Z"/>
+        <path transform="translate(2498)" d="M45 546A547 566 0 1 0 1139 546A547 566 0 1 0 45 546ZM359 546A233 252 0 1 0 825 546A233 252 0 1 0 359 546Z"/>
+        <path transform="translate(3684)" d="M620 0A479 479 0 0 0 141 479V776H20V1090H141V1497H455V1090H848V776H455V479A165 165 0 0 1 620 314H829A357 357 0 0 1 829 0Z"/>
+      </g>
+      <g clip-path="url(#sun)"><g transform="translate(4799 -122)">
+        <path fill="url(#ray)" d="M0 0L-58 -587L58 -587ZM0 0L171 -565L278 -520ZM0 0L374 -456L456 -374ZM0 0L520 -278L565 -171ZM0 0L587 -58L587 58ZM0 0L565 171L520 278ZM0 0L456 374L374 456ZM0 0L278 520L171 565ZM0 0L58 587L-58 587ZM0 0L-171 565L-278 520ZM0 0L-374 456L-456 374ZM0 0L-520 278L-565 171ZM0 0L-587 58L-587 -58ZM0 0L-565 -171L-520 -278ZM0 0L-456 -374L-374 -456ZM0 0L-278 -520L-171 -565Z"/>
+        <circle r="112"/><circle r="103" fill="#FFD400"/><circle r="32"/>
+      </g></g>
+    </svg>
+    <div style="margin-top:14px;font-size:13px;color:#999">Chargement…</div>
+    <div style="position:absolute;bottom:16px;font-size:11px;color:#666">© 2026 Jérôme PETER. Tous droits réservés.</div>
+  </div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var el = document.getElementById('spot-loading');
+      if (el) el.remove();
+    });
+  </script>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
